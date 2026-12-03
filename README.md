@@ -12,15 +12,37 @@ second profile. This version drives **cars only**.
 | `Controller_Config.h` | Pins, display type, battery divider, car-list settings |
 | `ESPNOW_Packets.h` | Packet format; identical copy in the car sketch |
 
-Library: **U8g2** (Arduino Library Manager). Board: ESP32 Dev Module, core 3.0.7 or newer.
+Libraries (Arduino Library Manager): **U8g2** and **Adafruit ADS1X15**, which pulls in
+Adafruit BusIO. Board: ESP32 Dev Module, core 3.0.7 or newer.
+
+## Two controllers, one build
+
+The first controller reads its sticks on the ESP32's own converter. The second reads
+them through an ADS1115 on the I2C bus, because Espressif's suggested input range at
+11 dB attenuation is 150 to 2450 mV rather than 0 to 3.3 V, and roughly half of one
+direction of stick travel read flat as a result.
+
+You do not choose between them, and there is nothing to edit before uploading. At
+start-up the sketch looks for an ADS1115 at 0x48 and sets the read path, the stick
+constants and the calibration key from what it finds. The splash says which it chose.
+The two calibrations live under separate keys, `cal` and `cal16`, so neither
+controller can disturb the other's.
+
+Once a board has been seen with an ADS1115, that fact is kept in flash. If the
+converter later fails to answer on that board, the sketch reports a fault and holds
+every axis centred instead of falling back to GPIO 34-39 — unconnected on that board,
+and a floating input-only pin can map to full throttle.
 
 ## Wiring (MH-ET LIVE MiniKit)
 
 | Function | GPIO | Notes |
 |---|---|---|
-| Left stick Y / X | 36 / 39 | Same as the standard transmitter |
-| Right stick Y / X | 34 / 35 | Same as the standard transmitter |
-| Controller battery | 32 | 1S LiPo through 100k/100k divider (optional) |
+| Left stick Y / X | 36 / 39 | First controller only; unused on the ADS1115 board |
+| Right stick Y / X | 34 / 35 | First controller only |
+| Left stick X / Y | ADS1115 A0 / A1 | Second controller. Swap the channel numbers in the config if an axis drives the wrong control |
+| Right stick X / Y | ADS1115 A2 / A3 | Second controller |
+| ADS1115 SDA / SCL | 21 / 22 | Shares the bus with the OLED. Address 0x48, ADDR bridged to its own GND pad |
+| Controller battery | 32 | 1S LiPo through 100k/100k divider (optional). Always the ESP32 ADC: the divider puts it near 1.9 V, inside the linear window |
 | Switch A up / down | 26 / 13 | On-off-on switch, centre pin to GND |
 | Switch B up / down | 27 / 14 | On-off-on switch, centre pin to GND |
 | Stick click L / R | 4 / 16 | |
@@ -32,6 +54,31 @@ Library: **U8g2** (Arduino Library Manager). Board: ESP32 Dev Module, core 3.0.7
 Buttons and switches connect the pin to GND; the sketch turns on internal pull-ups.
 If your breadboard uses the No-Spring wiring (left X on 36), swap `PIN_LEFT_Y` and
 `PIN_LEFT_X` in `Controller_Config.h`.
+
+A controller running the ADS1115 for the first time starts from defaults, so run
+**Calibrate sticks** from the menu before driving it. The first controller keeps the
+calibration it already has.
+
+## Diagnostics
+
+MENU → **Diagnostics** holds the bench tests. They live in the firmware rather than a
+separate sketch so they are available on a finished controller, not only on one that
+is still open on the bench.
+
+| Test | What it shows |
+|---|---|
+| Stick test | Each axis raw and mapped, plus a compact line of every switch |
+| Buttons & switches | All ten digital inputs as labels that invert when pressed. MENU and OK are among them, so **hold MENU** to leave rather than tapping it |
+| I2C & converter | Which addresses answered on the bus, which stick source the firmware chose, and the four channels in volts on the ADS1115 path or counts on the ESP32 path |
+| Display test | Every pixel on, a checkerboard, a frame with diagonals, then a summary. Finds dead rows and a mis-initialised SSD1309 |
+| Buzzer test | The info, warn and urgent tones in turn. OK plays them again |
+| Battery | The pin in millivolts, the voltage shown on the main screen, and the stored `vslope`/`voff` or the divider values in use |
+| Controller MAC | This controller's address and the car it sends to |
+
+Every screen other than the main one transmits neutral, so nothing here can move a car.
+
+The battery screen reports the divider calibration but does not let you re-enter it;
+two buttons and a stick make a poor keyboard for typing a measured voltage.
 
 ## First run
 

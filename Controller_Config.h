@@ -19,12 +19,15 @@
 #define CAR_LIST_TIMEOUT_MS  3500   // Drop a car from the list this long after its last announcement
 
 // ---------------------------------------------------------------------------
-// PINS (MH-ET LIVE MiniKit) - matches the plan's breadboard pin table.
-// Stick pins are the same as the existing standard transmitter wiring.
+// PINS (MH-ET LIVE MiniKit)
+// Two controllers run this firmware. The first reads its sticks on the ESP32's
+// own converter, through the pins below. The second reads them through an
+// ADS1115 on the I2C bus and leaves these four pins unconnected. The sketch
+// works out which board it is on at start-up - see STICKS.
 // If your breadboard uses the No-Spring wiring (left X on 36, left Y on 39),
 // swap PIN_LEFT_Y and PIN_LEFT_X.
 // ---------------------------------------------------------------------------
-#define PIN_LEFT_Y      36   // ADC1, input only
+#define PIN_LEFT_Y      36   // ADC1, input only. First controller only.
 #define PIN_LEFT_X      39   // ADC1, input only
 #define PIN_RIGHT_Y     34   // ADC1, input only
 #define PIN_RIGHT_X     35   // ADC1, input only
@@ -76,10 +79,32 @@
 // STICKS
 // Defaults until you run "Calibrate sticks" from the menu (saved in flash).
 // ---------------------------------------------------------------------------
-#define STICK_DEADZONE   60      // Raw ADC counts around centre (of 0-4095)
-#define DEFAULT_CAL_MIN  0
-#define DEFAULT_CAL_MID  2048
-#define DEFAULT_CAL_MAX  4095
+// Two sets, because the two controllers read their sticks differently. The
+// sketch picks between them at start-up by looking for an ADS1115 on the bus,
+// so one build runs correctly on either board.
+//
+// ESP32 path: 12-bit, 0-4095 across a nominal 3.3 V. Espressif's suggested
+// input range at 11 dB is only 150-2450 mV, which is why roughly half of one
+// direction of stick travel reads flat on this path.
+// ADS1115 path: gain ONE is +/-4.096 V full scale, 125 uV a count, so a 3.3 V
+// supply puts full travel near 0-26400 counts, linear end to end.
+#define ADS1115_ADDR     0x48    // ADDR pad bridged to its own GND pad
+#define ADS_CH_LEFT_X    0       // A0
+#define ADS_CH_LEFT_Y    1       // A1
+#define ADS_CH_RIGHT_X   2       // A2
+#define ADS_CH_RIGHT_Y   3       // A3
+
+#define ESP_STICK_DEADZONE     60
+#define ESP_CAL_MIN_SPAN      100
+#define ESP_DEFAULT_CAL_MIN     0
+#define ESP_DEFAULT_CAL_MID  2048
+#define ESP_DEFAULT_CAL_MAX  4095
+
+#define ADS_STICK_DEADZONE    400
+#define ADS_CAL_MIN_SPAN      650
+#define ADS_DEFAULT_CAL_MIN     0
+#define ADS_DEFAULT_CAL_MID 13200
+#define ADS_DEFAULT_CAL_MAX 26400
 // Default directions: true = the raw reading goes DOWN when the stick goes up/right.
 // The existing breadboard sticks read this way. Calibration detects it automatically.
 #define DEFAULT_REVERSE  true

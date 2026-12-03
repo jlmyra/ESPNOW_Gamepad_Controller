@@ -26,6 +26,7 @@
 #include <esp_now.h>
 #include <WiFi.h>
 #include <Wire.h>
+#include <Adafruit_ADS1X15.h>
 #include <Preferences.h>
 #include <U8g2lib.h>
 #include "ESPNOW_Packets.h"
@@ -48,7 +49,8 @@ U8G2_SH1106_128X64_NONAME_F_HW_I2C display(U8G2_R0, U8X8_PIN_NONE);
 //                              TYPES AND STATE
 // ============================================================================
 enum Axis { AX_LY = 0, AX_LX, AX_RY, AX_RX, AXIS_COUNT };
-const uint8_t AXIS_PIN[AXIS_COUNT]   = {PIN_LEFT_Y, PIN_LEFT_X, PIN_RIGHT_Y, PIN_RIGHT_X};
+const uint8_t AXIS_PIN[AXIS_COUNT]    = {PIN_LEFT_Y, PIN_LEFT_X, PIN_RIGHT_Y, PIN_RIGHT_X};
+const uint8_t AXIS_ADS_CH[AXIS_COUNT] = {ADS_CH_LEFT_Y, ADS_CH_LEFT_X, ADS_CH_RIGHT_Y, ADS_CH_RIGHT_X};
 const char   *AXIS_NAME[AXIS_COUNT]  = {"LY", "LX", "RY", "RX"};
 
 // Stick calibration (saved in flash by the calibration menu)
@@ -60,9 +62,31 @@ struct StickCal {
 };
 StickCal cal[AXIS_COUNT];
 
+// Which converter reads the sticks. Settled in setup() by looking for an
+// ADS1115 on the bus, so one build runs on either controller.
+enum StickSource { SRC_ESP32, SRC_ADS1115 };
+StickSource stickSource = SRC_ESP32;
+Adafruit_ADS1115 ads;
+
+// True when this board has run with an ADS1115 before and the converter is not
+// answering now. The sticks are then held centred rather than read off GPIO
+// 34-39, which on that board are soldered to nothing: a floating input-only
+// pin reads arbitrarily, and a low reading maps to full throttle.
+bool stickFault = false;
+
+// Set to one of the two sets in Controller_Config.h once stickSource is known,
+// so the rest of the sketch need not care which converter it is reading.
+int         stickDeadzone = ESP_STICK_DEADZONE;
+int         calMinSpan    = ESP_CAL_MIN_SPAN;
+int         defaultCalMin = ESP_DEFAULT_CAL_MIN;
+int         defaultCalMid = ESP_DEFAULT_CAL_MID;
+int         defaultCalMax = ESP_DEFAULT_CAL_MAX;
+int         calRawMax     = 4095;    // Largest reading this converter can return
+const char *calKey        = "cal";
+
 // Everything read from the hardware each cycle
 struct Inputs {
-  int     raw[AXIS_COUNT];    // 0-4095
+  int     raw[AXIS_COUNT];    // 0-4095 on the ESP32 path, 0-26400 on the ADS1115
   uint8_t axis[AXIS_COUNT];   // 0-255, 128 = centre, up/right = 255
   bool swAUp, swADown, swBUp, swBDown;
   bool clickL, clickR, shoulderL, shoulderR, top1, top2;
@@ -72,13 +96,30 @@ Inputs in;
 enum Screen {
   SCR_MAIN, SCR_MENU, SCR_CONNECT,
   SCR_CAL_CENTER, SCR_CAL_MOVE, SCR_CAL_DIR, SCR_CAL_DONE,
-  SCR_STICK_TEST, SCR_MAC
+  SCR_STICK_TEST, SCR_MAC,
+  SCR_DIAG,                                    // The diagnostics submenu
+  SCR_DIAG_BUTTONS, SCR_DIAG_I2C, SCR_DIAG_DISPLAY, SCR_DIAG_BUZZER, SCR_DIAG_BATTERY
 };
 Screen screen = SCR_CONNECT;   // Always start by choosing a car
 
-const char *MENU_ITEMS[] = {"Connect to car", "Calibrate sticks", "Stick test", "Controller MAC", "Exit"};
+const char *MENU_ITEMS[] = {"Connect to car", "Calibrate sticks", "Diagnostics", "Exit"};
 const int MENU_COUNT = sizeof(MENU_ITEMS) / sizeof(MENU_ITEMS[0]);
 int menuIndex = 0;
+
+// Bench tests, kept in the firmware rather than a separate sketch so they are
+// there when a finished controller misbehaves, not only while it is on the
+// bench. Stick test and Controller MAC moved in here from the main menu.
+const char *DIAG_ITEMS[] = {"Stick test", "Buttons & switches", "I2C & converter",
+                            "Display test", "Buzzer test", "Battery",
+                            "Controller MAC", "Back"};
+const int DIAG_COUNT = sizeof(DIAG_ITEMS) / sizeof(DIAG_ITEMS[0]);
+int diagIndex = 0;
+
+int           diagPhase   = 0;     // Step within the buzzer and display tests
+unsigned long diagPhaseAt = 0;
+unsigned long diagHoldAt  = 0;     // MENU held down, to leave the button test
+uint8_t       i2cFound[8];         // What answered on the bus
+int           i2cCount    = 0;
 uint8_t connectSelMac[6] = {0};   // Car highlighted on the Connect screen
 
 // ESP-NOW
@@ -284,21 +325,29 @@ long scaleRange(long x, long inMin, long inMax, long outMin, long outMax) {
   return outMin + (x - inMin) * (outMax - outMin) / (inMax - inMin);
 }
 
-// Raw ADC (0-4095) to 0-255 with a centre dead zone. Up/right = 255.
+// Raw converter counts to 0-255 with a centre dead zone. Up/right = 255.
+// stickDeadzone is in whichever converter's counts this board reads.
 uint8_t mapAxis(int raw, const StickCal &c) {
   int s;
-  if (raw > c.mid - STICK_DEADZONE && raw < c.mid + STICK_DEADZONE) {
+  if (raw > c.mid - stickDeadzone && raw < c.mid + stickDeadzone) {
     s = 0;
-  } else if (raw <= c.mid - STICK_DEADZONE) {
-    s = scaleRange(raw, c.min, c.mid - STICK_DEADZONE, -127, 0);
+  } else if (raw <= c.mid - stickDeadzone) {
+    s = scaleRange(raw, c.min, c.mid - stickDeadzone, -127, 0);
   } else {
-    s = scaleRange(raw, c.mid + STICK_DEADZONE, c.max, 0, 127);
+    s = scaleRange(raw, c.mid + stickDeadzone, c.max, 0, 127);
   }
   if (c.reverse) s = -s;
   return (uint8_t)(128 + constrain(s, -127, 127));
 }
 
 int readStickRaw(int axis) {
+  if (stickFault) return cal[axis].mid;          // Hold centre, never read dead pins
+  if (stickSource == SRC_ADS1115) {
+    // One conversion, about 1.2 ms at 860 SPS. No averaging: the converter
+    // integrates across its own window and is far quieter than the ESP32's.
+    int32_t v = ads.readADC_SingleEnded(AXIS_ADS_CH[axis]);
+    return v < 0 ? 0 : (int)v;                   // Single-ended: below ground is noise
+  }
   // Average 4 readings to calm the ESP32 ADC noise
   int sum = 0;
   for (int i = 0; i < 4; i++) sum += analogRead(AXIS_PIN[axis]);
@@ -331,16 +380,16 @@ void readInputs() {
 // ============================================================================
 
 bool calIsValid(const StickCal &c) {
-  return c.min >= 0 && c.max <= 4095 &&
-         c.min < c.mid - STICK_DEADZONE - 100 &&
-         c.max > c.mid + STICK_DEADZONE + 100;
+  return c.min >= 0 && c.max <= calRawMax &&
+         c.min < c.mid - stickDeadzone - calMinSpan &&
+         c.max > c.mid + stickDeadzone + calMinSpan;
 }
 
 void setDefaultCalibration() {
   for (int a = 0; a < AXIS_COUNT; a++) {
-    cal[a].min = DEFAULT_CAL_MIN;
-    cal[a].mid = DEFAULT_CAL_MID;
-    cal[a].max = DEFAULT_CAL_MAX;
+    cal[a].min = defaultCalMin;
+    cal[a].mid = defaultCalMid;
+    cal[a].max = defaultCalMax;
     cal[a].reverse = DEFAULT_REVERSE;
   }
 }
@@ -348,8 +397,11 @@ void setDefaultCalibration() {
 void loadCalibration() {
   setDefaultCalibration();
   StickCal saved[AXIS_COUNT];
-  if (prefs.getBytesLength("cal") == sizeof(saved)) {
-    prefs.getBytes("cal", saved, sizeof(saved));
+  // calKey is "cal" on the ESP32 path and "cal16" on the ADS1115 path. The two
+  // are stored in different counts, and an ESP32 calibration still passes
+  // calIsValid against ADS thresholds, so they must not share a key.
+  if (prefs.getBytesLength(calKey) == sizeof(saved)) {
+    prefs.getBytes(calKey, saved, sizeof(saved));
     bool ok = true;
     for (int a = 0; a < AXIS_COUNT; a++) ok = ok && calIsValid(saved[a]);
     if (ok) {
@@ -541,9 +593,10 @@ int wrapIndex(int i, int count) {
 
 void startCalibrationCentre() {
   for (int a = 0; a < AXIS_COUNT; a++) {
+    const int n = (stickSource == SRC_ADS1115) ? 8 : 32;   // ADS reads are slower
     long sum = 0;
-    for (int i = 0; i < 32; i++) sum += analogRead(AXIS_PIN[a]);
-    calNewMid[a] = sum / 32;
+    for (int i = 0; i < n; i++) sum += readStickRaw(a);
+    calNewMid[a] = sum / n;
     calNewMin[a] = calNewMid[a];
     calNewMax[a] = calNewMid[a];
   }
@@ -580,7 +633,7 @@ void finishCalibration() {
 
   if (calSucceeded) {
     memcpy(cal, next, sizeof(cal));
-    prefs.putBytes("cal", cal, sizeof(cal));
+    prefs.putBytes(calKey, cal, sizeof(cal));
     Serial.println("Stick calibration saved:");
     for (int a = 0; a < AXIS_COUNT; a++) {
       Serial.printf("  %s min %d  mid %d  max %d  %s\n", AXIS_NAME[a],
@@ -591,6 +644,39 @@ void finishCalibration() {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Diagnostics
+// ---------------------------------------------------------------------------
+
+void i2cScan() {
+  i2cCount = 0;
+  for (uint8_t addr = 1; addr < 127 && i2cCount < 8; addr++) {
+    Wire.beginTransmission(addr);
+    if (Wire.endTransmission() == 0) i2cFound[i2cCount++] = addr;
+  }
+}
+
+// The three alert tones in turn, so you can hear the piezo and judge loudness.
+void diagBuzzerStep() {
+  if (diagPhase > 2) return;
+  if ((long)(millis() - diagPhaseAt) < 900) return;
+  diagPhaseAt = millis();
+  switch (diagPhase) {
+    case 0: beep(1, 350, 0,   TONE_INFO);   break;
+    case 1: beep(1, 350, 0,   TONE_WARN);   break;
+    case 2: beep(2, 150, 120, TONE_URGENT); break;
+  }
+  diagPhase++;
+}
+
+// Four patterns, 1.5 s each, then hold on the last.
+void diagDisplayStep() {
+  if (diagPhase < 3 && (long)(millis() - diagPhaseAt) >= 1500) {
+    diagPhaseAt = millis();
+    diagPhase++;
+  }
+}
+
 void handleUi() {
   bool okEdge   = in.top2 && !prevTop2 && millis() - lastButtonEdge > 150;
   bool backEdge = in.top1 && !prevTop1 && millis() - lastButtonEdge > 150;
@@ -598,7 +684,8 @@ void handleUi() {
   prevTop1 = in.top1;
   prevTop2 = in.top2;
 
-  int nav = (screen == SCR_MENU || screen == SCR_CONNECT) ? navStep() : 0;
+  int nav = (screen == SCR_MENU || screen == SCR_CONNECT || screen == SCR_DIAG)
+              ? navStep() : 0;
 
   switch (screen) {
     case SCR_MAIN:
@@ -618,8 +705,7 @@ void handleUi() {
         switch (menuIndex) {
           case 0: screen = SCR_CONNECT; break;
           case 1: screen = SCR_CAL_CENTER; break;
-          case 2: screen = SCR_STICK_TEST; break;
-          case 3: screen = SCR_MAC; break;
+          case 2: screen = SCR_DIAG; diagIndex = 0; break;
           default: screen = targetValid ? SCR_MAIN : SCR_CONNECT; sticksReleased = false; break;
         }
       }
@@ -670,9 +756,53 @@ void handleUi() {
       break;
 
     case SCR_CAL_DONE:
+      if (backEdge || okEdge) screen = SCR_MENU;
+      break;
+
+    case SCR_DIAG:
+      diagIndex = wrapIndex(diagIndex + nav, DIAG_COUNT);
+      if (backEdge) screen = SCR_MENU;
+      else if (okEdge) {
+        switch (diagIndex) {
+          case 0: screen = SCR_STICK_TEST;   break;
+          case 1: screen = SCR_DIAG_BUTTONS; diagHoldAt = 0; break;
+          case 2: screen = SCR_DIAG_I2C;     i2cScan();      break;
+          case 3: screen = SCR_DIAG_DISPLAY; diagPhase = 0; diagPhaseAt = millis(); break;
+          case 4: screen = SCR_DIAG_BUZZER;  diagPhase = 0; diagPhaseAt = millis() - 1000; break;
+          case 5: screen = SCR_DIAG_BATTERY; break;
+          case 6: screen = SCR_MAC;          break;
+          default: screen = SCR_MENU;        break;
+        }
+      }
+      break;
+
     case SCR_STICK_TEST:
     case SCR_MAC:
-      if (backEdge || okEdge) screen = SCR_MENU;
+    case SCR_DIAG_I2C:
+    case SCR_DIAG_BATTERY:
+      if (backEdge || okEdge) screen = SCR_DIAG;
+      break;
+
+    case SCR_DIAG_BUTTONS:
+      // MENU and OK are two of the inputs under test, so a tap has to register
+      // on screen rather than leave it. Hold MENU to go back instead.
+      if (in.top1) {
+        if (diagHoldAt == 0) diagHoldAt = millis();
+        else if (millis() - diagHoldAt > 800) { screen = SCR_DIAG; diagHoldAt = 0; }
+      } else {
+        diagHoldAt = 0;
+      }
+      break;
+
+    case SCR_DIAG_DISPLAY:
+      diagDisplayStep();
+      if (backEdge || okEdge) screen = SCR_DIAG;
+      break;
+
+    case SCR_DIAG_BUZZER:
+      diagBuzzerStep();
+      if (backEdge) screen = SCR_DIAG;
+      else if (okEdge) { diagPhase = 0; diagPhaseAt = millis() - 1000; }
       break;
   }
 }
@@ -863,7 +993,7 @@ void drawScreen() {
     case SCR_STICK_TEST:
       display.setFont(u8g2_font_6x10_tf);
       for (int ax = 0; ax < AXIS_COUNT; ax++) {
-        snprintf(a, sizeof(a), "%s raw %4d out %3d", AXIS_NAME[ax], in.raw[ax], in.axis[ax]);
+        snprintf(a, sizeof(a), "%s raw %5d out %3d", AXIS_NAME[ax], in.raw[ax], in.axis[ax]);
         display.drawStr(0, 9 + ax * 11, a);
       }
       snprintf(b, sizeof(b), "A%c B%c S%c%c C%c%c T%c%c",
@@ -881,6 +1011,112 @@ void drawScreen() {
       snprintf(c, sizeof(c), "%s", mac.c_str());
       snprintf(d, sizeof(d), "Sends to: %s", targetValid ? targetName : "-");
       drawText("Controller", "This controller's", "address:", c, d);
+      break;
+    }
+
+    case SCR_DIAG:
+      drawList("Diagnostics", DIAG_ITEMS, DIAG_COUNT, diagIndex, -1);
+      break;
+
+    case SCR_DIAG_BUTTONS: {
+      static const char *BTN_LABEL[10] = {"A-UP", "A-DN", "B-UP", "B-DN", "CLK-L",
+                                          "CLK-R", "SH-L", "SH-R", "MENU", "OK"};
+      const bool pressedNow[10] = {in.swAUp, in.swADown, in.swBUp, in.swBDown,
+                                   in.clickL, in.clickR, in.shoulderL, in.shoulderR,
+                                   in.top1, in.top2};
+      display.setFont(u8g2_font_7x14B_tf);
+      display.drawStr(0, 12, "Buttons");
+      display.drawHLine(0, 15, 128);
+      display.setFont(u8g2_font_6x10_tf);
+      for (int i = 0; i < 10; i++) {
+        int x = (i % 4) * 32;
+        int y = 25 + (i / 4) * 12;
+        if (pressedNow[i]) {
+          display.drawBox(x, y - 9, 32, 12);
+          display.setDrawColor(0);
+        }
+        display.drawStr(x + 1, y, BTN_LABEL[i]);
+        display.setDrawColor(1);
+      }
+      display.drawStr(0, 62, "hold MENU to go back");
+      break;
+    }
+
+    case SCR_DIAG_I2C: {
+      display.setFont(u8g2_font_7x14B_tf);
+      display.drawStr(0, 12, "I2C & sticks");
+      display.drawHLine(0, 15, 128);
+      display.setFont(u8g2_font_6x10_tf);
+
+      char bus[40];
+      int p = snprintf(bus, sizeof(bus), "found:");
+      for (int i = 0; i < i2cCount && p < (int)sizeof(bus) - 4; i++)
+        p += snprintf(bus + p, sizeof(bus) - p, " %02X", i2cFound[i]);
+      if (i2cCount == 0) snprintf(bus, sizeof(bus), "found: nothing");
+      display.drawStr(0, 27, bus);
+
+      if (stickFault)                      snprintf(a, sizeof(a), "src: ADS1115 MISSING");
+      else if (stickSource == SRC_ADS1115) snprintf(a, sizeof(a), "src: ADS1115 @ 0x48");
+      else                                 snprintf(a, sizeof(a), "src: ESP32 ADC");
+      display.drawStr(0, 38, a);
+
+      if (stickSource == SRC_ADS1115 && !stickFault) {
+        snprintf(b, sizeof(b), "LY %.3f LX %.3f", ads.computeVolts(in.raw[AX_LY]),
+                                                  ads.computeVolts(in.raw[AX_LX]));
+        snprintf(c, sizeof(c), "RY %.3f RX %.3f", ads.computeVolts(in.raw[AX_RY]),
+                                                  ads.computeVolts(in.raw[AX_RX]));
+      } else {
+        snprintf(b, sizeof(b), "LY %5d LX %5d", in.raw[AX_LY], in.raw[AX_LX]);
+        snprintf(c, sizeof(c), "RY %5d RX %5d", in.raw[AX_RY], in.raw[AX_RX]);
+      }
+      display.drawStr(0, 50, b);
+      display.drawStr(0, 62, c);
+      break;
+    }
+
+    case SCR_DIAG_DISPLAY:
+      switch (diagPhase) {
+        case 0:
+          display.drawBox(0, 0, 128, 64);                        // Every pixel on
+          break;
+        case 1:
+          for (int y = 0; y < 64; y++)                           // Checkerboard
+            for (int x = y % 2; x < 128; x += 2) display.drawPixel(x, y);
+          break;
+        case 2:
+          display.drawFrame(0, 0, 128, 64);                      // Edges and corners
+          display.drawLine(0, 0, 127, 63);
+          display.drawLine(127, 0, 0, 63);
+          break;
+        default:
+          display.setFont(u8g2_font_6x10_tf);
+          display.drawStr(0, 10, "Display test done");
+          display.drawStr(0, 24, "all pixels, checker,");
+          display.drawStr(0, 36, "frame + diagonals");
+          display.drawStr(0, 50, "edges cut off? try");
+          display.drawStr(0, 62, "SSD1309_ALT_INIT");
+          break;
+      }
+      break;
+
+    case SCR_DIAG_BUZZER:
+      drawText("Buzzer test",
+               diagPhase > 2 ? "Done. Heard three?" : "Playing tones...",
+               "info, warn, urgent",
+               diagPhase > 2 ? "OK = play again" : "",
+               "MENU = back");
+      break;
+
+    case SCR_DIAG_BATTERY: {
+      uint32_t sum = 0;
+      for (int i = 0; i < 8; i++) sum += analogReadMilliVolts(PIN_VBAT);
+      uint32_t mv = sum / 8;
+      snprintf(a, sizeof(a), "pin: %lu mV", (unsigned long)mv);
+      snprintf(b, sizeof(b), "shown: %.2f V", txBattery);
+      if (vSlope > 0.0f) snprintf(c, sizeof(c), "cal %.5f %+.3f", vSlope, vOffset);
+      else               snprintf(c, sizeof(c), "no cal, %gk/%gk",
+                                  VBAT_R1 / 1000.0, VBAT_R2 / 1000.0);
+      drawText("Battery", a, b, c, "OK = back");
       break;
     }
   }
@@ -930,7 +1166,7 @@ void setup() {
   buzzerOff();
 
   analogReadResolution(12);
-  analogSetAttenuation(ADC_11db);
+  analogSetAttenuation(ADC_11db);   // Battery divider, and the sticks on the first controller
 
   Wire.begin(PIN_I2C_SDA, PIN_I2C_SCL);
   display.setBusClock(400000);
@@ -942,6 +1178,54 @@ void setup() {
   display.sendBuffer();
 
   prefs.begin("gamepad", false);
+
+  // Which converter reads the sticks. An ADS1115 answering at 0x48 means the
+  // second controller. Once a board has run that way the fact is kept in flash,
+  // so a converter that goes missing later is reported as a fault instead of
+  // quietly falling back to GPIO 34-39 - unconnected on that board, and a
+  // floating input-only pin can map to full throttle.
+  bool adsFound    = ads.begin(ADS1115_ADDR, &Wire);
+  bool adsExpected = prefs.getBool("hasads", false);
+
+  if (adsFound || adsExpected) {
+    stickSource   = SRC_ADS1115;
+    stickDeadzone = ADS_STICK_DEADZONE;
+    calMinSpan    = ADS_CAL_MIN_SPAN;
+    defaultCalMin = ADS_DEFAULT_CAL_MIN;
+    defaultCalMid = ADS_DEFAULT_CAL_MID;
+    defaultCalMax = ADS_DEFAULT_CAL_MAX;
+    calKey        = "cal16";
+    calRawMax     = 32767;   // ADS1115 single-ended full scale at any gain
+  }
+
+  if (adsFound) {
+    ads.setGain(GAIN_ONE);                     // +/-4.096 V, 125 uV a count
+    ads.setDataRate(RATE_ADS1115_860SPS);      // about 1.2 ms a conversion
+    if (!adsExpected) prefs.putBool("hasads", true);
+    Serial.println("Sticks: ADS1115 at 0x48, channels A0-A3");
+  } else if (adsExpected) {
+    stickFault = true;
+    Serial.println("FAULT: this controller has run with an ADS1115 and it is not");
+    Serial.println("answering now. Sticks held centred. Check SDA, SCL and its 3.3 V.");
+  } else {
+    Serial.println("Sticks: ESP32 ADC on GPIO 36, 39, 34, 35");
+  }
+
+  display.clearBuffer();
+  display.setFont(u8g2_font_7x14B_tf);
+  display.drawStr(0, 14, "ESP-NOW");
+  display.drawStr(0, 30, "Controller");
+  display.setFont(u8g2_font_6x10_tf);
+  if (stickFault) {
+    display.drawStr(0, 46, "ADS1115 MISSING");
+    display.drawStr(0, 58, "sticks held centred");
+  } else {
+    display.drawStr(0, 46, stickSource == SRC_ADS1115 ? "sticks: ADS1115"
+                                                      : "sticks: ESP32 ADC");
+  }
+  display.sendBuffer();
+  delay(stickFault ? 4000 : 700);
+
   loadCalibration();
   vSlope  = prefs.getFloat("vslope", 0.0f);
   vOffset = prefs.getFloat("voff", 0.0f);
