@@ -1,0 +1,179 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg aria-label="Controller wiring. The four stick axes run into an ADS1115, which reaches the MiniKit over I2C. Every other input is a single wire to a MiniKit pin. The charger feeds the 3.3 volt rail and is switched off by grounding its EN pad." role="img" viewbox="0 0 1120 700"><style><![CDATA[
+
+:root{ /* layout: one column, bench-sheet feel; findings first, then the drawing, then the wire-by-wire chart */
+  --bg:#f4f5f2; --surface:#ffffff; --ink:#1c2420; --muted:#5d6861; --line:#cfd5cf; --accent:#0d6b57;
+  --v33:#c0392b; --gnd:#3b4540; --an:#1f6fb2; --dg:#2e7d32; --i2c:#7b3fa0; --bat:#b9770e; --warn:#a8550a; --warnbg:#fbf0df;
+  --display:"IBM Plex Sans Condensed","Arial Narrow",sans-serif; --body:"IBM Plex Sans",system-ui,sans-serif; --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){ color-scheme:dark;
+  --bg:#141917; --surface:#1c2320; --ink:#e6ebe7; --muted:#9aa69f; --line:#34403a; --accent:#5fd0b4;
+  --v33:#ff8a7a; --gnd:#aab5ae; --an:#6db6f2; --dg:#7fd087; --i2c:#c79be6; --bat:#f0b452; --warn:#f0b452; --warnbg:#2b2416; } }
+:root[data-theme="dark"]{ color-scheme:dark;
+  --bg:#141917; --surface:#1c2320; --ink:#e6ebe7; --muted:#9aa69f; --line:#34403a; --accent:#5fd0b4;
+  --v33:#ff8a7a; --gnd:#aab5ae; --an:#6db6f2; --dg:#7fd087; --i2c:#c79be6; --bat:#f0b452; --warn:#f0b452; --warnbg:#2b2416; }
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--body)}
+main{max-width:1040px;margin:0 auto;padding:32px 20px 56px;display:flex;flex-direction:column;gap:32px}
+h1{font:600 34px/1.1 var(--display);margin:0;text-wrap:balance;letter-spacing:.01em}
+h2{font:600 21px/1.2 var(--display);margin:0 0 12px;text-wrap:balance;letter-spacing:.02em;text-transform:uppercase;color:var(--accent)}
+p{margin:0;max-width:68ch} .lede{color:var(--muted);margin-top:8px}
+.verdict{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.tile{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:14px 16px}
+.tile b{display:block;font:600 26px/1 var(--display);margin-bottom:6px;font-variant-numeric:tabular-nums}
+.tile span{color:var(--muted);font-size:14px}
+ol.find{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:10px;counter-reset:f}
+ol.find li{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:6px;padding:12px 16px;counter-increment:f}
+ol.find li.warn{border-left-color:var(--warn);background:var(--warnbg)}
+ol.find li strong{display:block} ol.find li p{color:var(--muted);font-size:15px;margin-top:2px;max-width:80ch}
+.tag{font:500 11px/1 var(--mono);text-transform:uppercase;letter-spacing:.06em;color:var(--warn);margin-right:8px}
+li:not(.warn) .tag{color:var(--accent)}
+figure{margin:0} .scroll{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:12px}
+svg{display:block;min-width:820px;width:100%;height:auto;color:var(--ink);font-family:var(--body)}
+figcaption{color:var(--muted);font-size:14px;margin-top:8px;max-width:80ch}
+.chip{fill:none;stroke:currentColor;stroke-width:1.6} .part{fill:none;stroke:var(--line);stroke-width:1.4} .part.pw{stroke:var(--bat)}
+.h{font:600 15px var(--display);fill:currentColor;letter-spacing:.03em} .pt{font:600 12.5px var(--body);fill:currentColor}
+.sub{font:11.5px var(--body);fill:var(--muted)} .pin{font:500 11.5px var(--mono);fill:currentColor} .wl{font:11.5px var(--body);fill:var(--muted)}
+.w{fill:none;stroke-width:2.2;marker-start:url(#dot);marker-end:url(#dot)}
+.an{stroke:var(--an);color:var(--an)} .dg{stroke:var(--dg);color:var(--dg)} .i2c{stroke:var(--i2c);color:var(--i2c)} .v33{stroke:var(--v33);color:var(--v33)} .gnd{stroke:var(--gnd);color:var(--gnd)} .bat{stroke:var(--bat);color:var(--bat)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px;color:var(--muted);margin-top:10px}
+.legend i{display:inline-block;width:22px;height:3px;border-radius:2px;vertical-align:middle;margin-right:6px}
+.tw{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%;min-width:720px;font-size:14.5px}
+th,td{text-align:left;padding:8px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+thead th{font:500 11.5px var(--mono);text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+tr.grp th{font:600 14px var(--display);letter-spacing:.04em;text-transform:uppercase;background:var(--bg);color:var(--accent)}
+td.num{white-space:nowrap} .g{font:500 13px var(--mono);border:1px solid var(--line);border-radius:4px;padding:1px 7px;font-variant-numeric:tabular-nums}
+.none{color:var(--muted)} td.note{color:var(--muted)} tbody tr:last-child td{border-bottom:0}
+ul.plain{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;max-width:80ch}
+footer{color:var(--muted);font-size:13.5px}
+.pp{stroke:currentColor;stroke-width:1.4} .pp.off{fill:none;stroke:var(--muted);color:var(--muted)} .px{stroke:var(--muted);stroke-width:1.3;fill:none} .pu{font:500 12px var(--body);fill:currentColor} .pn{font:11.5px var(--body);fill:var(--muted)}
+.shell{fill:none;stroke:var(--line);stroke-width:1.2}.cav{fill:var(--surface);stroke:var(--line);stroke-width:1}.bay{fill:none;stroke:var(--line);stroke-width:1;stroke-dasharray:3 3}.part{fill:var(--bg);stroke:var(--muted);stroke-width:1.1}.above{fill:none;stroke:var(--bat);stroke-width:1.1;stroke-dasharray:5 3}.ghost{fill:none;stroke:var(--line);stroke-width:1;stroke-dasharray:2 4}.opening{fill:none;stroke:var(--line);stroke-width:1;stroke-dasharray:3 3}.body{fill:none;stroke:var(--muted);stroke-width:.9;opacity:.7}.pins{fill:var(--accent);opacity:.3}.mhole{fill:var(--bg);stroke:var(--muted);stroke-width:.9}.hole{fill:var(--bg);stroke:var(--dg);stroke-width:1.3}.leg{fill:var(--muted);opacity:.25}.boss{fill:none;stroke:var(--muted);stroke-width:1;opacity:.6}.divider{fill:var(--v33);opacity:.35}.strip{fill:var(--bg);stroke:var(--accent);stroke-width:1.4}.wallp{fill:var(--muted);opacity:.55}.bun{fill:none;stroke-width:8;opacity:.28;stroke-linecap:round;stroke-linejoin:round}.bun2{fill:none;stroke-width:1.6;opacity:.85;stroke-dasharray:5 4;stroke-linecap:round}.bdot{opacity:.95}.bk{font:600 11px var(--display);fill:var(--surface)}.ml{font:11px var(--body);fill:var(--ink)}.ms{font:9.5px var(--body);fill:var(--muted)}.mb{font:600 12px var(--display);fill:var(--ink)}.mstrip{font:600 10px var(--display);fill:var(--accent)}.mp{font:9px var(--body);fill:var(--muted)}.mw{font:9.5px var(--body);fill:var(--muted)}.gh{font:9.5px var(--body);fill:var(--muted)}.mh{font:600 11px var(--display);fill:var(--muted);letter-spacing:.08em;text-transform:uppercase}.legend{display:flex;flex-wrap:wrap;gap:8px 18px;margin:14px 0 0;padding:0;list-style:none;font-size:13.5px}.legend li{display:flex;align-items:center;gap:7px;color:var(--muted)}.sw{width:16px;height:4px;border-radius:2px;flex:none}table.cut{width:100%;border-collapse:collapse;font-size:14px;margin-top:4px}table.cut th{text-align:left;font:600 12px var(--display);letter-spacing:.04em;text-transform:uppercase;color:var(--muted);border-bottom:1px solid var(--line);padding:7px 9px}table.cut td{border-bottom:1px solid var(--line);padding:7px 9px;vertical-align:top}table.cut td.n{font-family:var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}.bchip{display:inline-block;width:19px;text-align:center;border-radius:4px;font:600 11px var(--display);color:var(--surface);padding:1px 0}ol.proc{margin:12px 0 0;padding-left:22px;display:flex;flex-direction:column;gap:7px;max-width:68ch}ol.proc li{padding-left:3px}code{font:13px var(--mono);background:var(--bg);padding:1px 4px;border-radius:3px}tr.grp td{background:var(--bg);font:600 11.5px var(--display);letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+]]></style>
+<defs><marker id="dot" markerheight="5" markerwidth="5" refx="4" refy="4" viewbox="0 0 8 8"><circle cx="4" cy="4" fill="currentColor" r="3.2"></circle></marker></defs>
+<rect class="chip" height="460" rx="6" width="180" x="560" y="40"></rect>
+<text class="h" text-anchor="middle" x="650.0" y="28">MH-ET LIVE MiniKit (ESP32)</text>
+<rect class="part" height="100" rx="5" width="170" x="20" y="50"></rect>
+<text class="pt" x="30" y="67">Left stick</text>
+<text class="sub" x="30" y="142">HW-504 · +5V pin to 3V3</text>
+<rect class="part" height="114" rx="5" width="170" x="20" y="162"></rect>
+<text class="pt" x="30" y="179">Right stick</text>
+<text class="sub" x="30" y="268">HW-504 · +5V pin to 3V3</text>
+<rect class="part" height="70" rx="5" width="170" x="20" y="304"></rect>
+<text class="pt" x="30" y="321">OLED 2.42" SSD1309</text>
+<text class="sub" x="30" y="366">VCC to 3V3 · GND</text>
+<rect class="part" height="50" rx="5" width="170" x="20" y="388"></rect>
+<text class="pt" x="30" y="405">Battery divider</text>
+<text class="sub" x="30" y="430">100k + 100k · 0.1 µF</text>
+<line class="w an" x1="190" x2="310" y1="78" y2="78"></line>
+<text class="wl" x="198" y="73">HORZ</text>
+<text class="pin" x="320" y="82">A0</text>
+<line class="w an" x1="190" x2="310" y1="102" y2="102"></line>
+<text class="wl" x="198" y="97">VERT</text>
+<text class="pin" x="320" y="106">A1</text>
+<line class="w an" x1="190" x2="310" y1="190" y2="190"></line>
+<text class="wl" x="198" y="185">HORZ</text>
+<text class="pin" x="320" y="194">A2</text>
+<line class="w an" x1="190" x2="310" y1="214" y2="214"></line>
+<text class="wl" x="198" y="209">VERT</text>
+<text class="pin" x="320" y="218">A3</text>
+<rect class="part" height="180" rx="5" width="130" x="310" y="60"></rect>
+<text class="h" text-anchor="middle" x="375.0" y="50">ADS1115</text>
+<text class="sub" text-anchor="middle" x="375.0" y="158">0x48</text>
+<text class="sub" text-anchor="middle" x="375.0" y="174">ADDR to its own GND</text>
+<text class="sub" text-anchor="middle" x="375.0" y="232">VDD, GND: left strip</text>
+<line class="w i2c" x1="440" x2="560" y1="120" y2="120"></line>
+<text class="wl" x="448" y="115">SDA</text>
+<text class="pin" x="568" y="124">GPIO 21</text>
+<line class="w i2c" x1="440" x2="560" y1="144" y2="144"></line>
+<text class="wl" x="448" y="139">SCL</text>
+<text class="pin" x="568" y="148">GPIO 22</text>
+<polyline class="w dg" points="190,126 205,126 205,292 560,292"></polyline>
+<text class="wl" x="198" y="121">SW (click)</text>
+<text class="pin" x="568" y="296">GPIO 4</text>
+<line class="w dg" x1="190" x2="560" y1="250" y2="250"></line>
+<text class="wl" x="198" y="245">SW (click)</text>
+<text class="pin" x="568" y="254">GPIO 16</text>
+<line class="w i2c" x1="190" x2="560" y1="328" y2="328"></line>
+<text class="wl" x="198" y="323">SDA</text>
+<text class="pin" x="568" y="332">GPIO 21</text>
+<line class="w i2c" x1="190" x2="560" y1="352" y2="352"></line>
+<text class="wl" x="198" y="347">SCL</text>
+<text class="pin" x="568" y="356">GPIO 22</text>
+<line class="w an" x1="190" x2="560" y1="414" y2="414"></line>
+<text class="wl" x="198" y="409">half battery voltage</text>
+<text class="pin" x="568" y="418">GPIO 32</text>
+<rect class="part" height="72" rx="5" width="210" x="890" y="50"></rect>
+<text class="pt" x="900" y="67">Toggle A (MTS-103)</text>
+<text class="sub" x="900" y="114">centre pin to GND</text>
+<rect class="part" height="72" rx="5" width="210" x="890" y="134"></rect>
+<text class="pt" x="900" y="151">Toggle B (MTS-103)</text>
+<text class="sub" x="900" y="198">centre pin to GND</text>
+<rect class="part" height="72" rx="5" width="210" x="890" y="218"></rect>
+<text class="pt" x="900" y="235">Index-finger switches</text>
+<text class="sub" x="900" y="282">D2F-01L ×2 · COM to GND</text>
+<rect class="part" height="72" rx="5" width="210" x="890" y="302"></rect>
+<text class="pt" x="900" y="319">MENU / OK</text>
+<text class="sub" x="900" y="366">B3F-4000 ×2 · other leg to GND</text>
+<rect class="part" height="48" rx="5" width="210" x="890" y="386"></rect>
+<text class="pt" x="900" y="403">Piezo buzzer</text>
+<text class="sub" x="900" y="426">other pin to GND</text>
+<line class="w dg" x1="740" x2="890" y1="74" y2="74"></line>
+<text class="wl" text-anchor="end" x="882" y="69">up</text>
+<text class="pin" text-anchor="end" x="732" y="78">GPIO 26</text>
+<line class="w dg" x1="740" x2="890" y1="98" y2="98"></line>
+<text class="wl" text-anchor="end" x="882" y="93">down</text>
+<text class="pin" text-anchor="end" x="732" y="102">GPIO 13</text>
+<line class="w dg" x1="740" x2="890" y1="158" y2="158"></line>
+<text class="wl" text-anchor="end" x="882" y="153">up</text>
+<text class="pin" text-anchor="end" x="732" y="162">GPIO 27</text>
+<line class="w dg" x1="740" x2="890" y1="182" y2="182"></line>
+<text class="wl" text-anchor="end" x="882" y="177">down</text>
+<text class="pin" text-anchor="end" x="732" y="186">GPIO 14</text>
+<line class="w dg" x1="740" x2="890" y1="242" y2="242"></line>
+<text class="wl" text-anchor="end" x="882" y="237">left NO</text>
+<text class="pin" text-anchor="end" x="732" y="246">GPIO 17</text>
+<line class="w dg" x1="740" x2="890" y1="266" y2="266"></line>
+<text class="wl" text-anchor="end" x="882" y="261">right NO</text>
+<text class="pin" text-anchor="end" x="732" y="270">GPIO 18</text>
+<line class="w dg" x1="740" x2="890" y1="326" y2="326"></line>
+<text class="wl" text-anchor="end" x="882" y="321">MENU</text>
+<text class="pin" text-anchor="end" x="732" y="330">GPIO 19</text>
+<line class="w dg" x1="740" x2="890" y1="350" y2="350"></line>
+<text class="wl" text-anchor="end" x="882" y="345">OK</text>
+<text class="pin" text-anchor="end" x="732" y="354">GPIO 23</text>
+<line class="w dg" x1="740" x2="890" y1="410" y2="410"></line>
+<text class="wl" text-anchor="end" x="882" y="405">tone</text>
+<text class="pin" text-anchor="end" x="732" y="414">GPIO 25</text>
+<text class="sub" text-anchor="end" x="732" y="446">free: 34 35 36 39</text>
+<text class="sub" text-anchor="end" x="732" y="468">spare: 33</text>
+<text class="sub" text-anchor="end" x="732" y="490">leave: 0 2 5 12 15</text>
+<rect class="part" height="80" rx="5" width="170" x="20" y="560"></rect>
+<text class="pt" x="30" y="577">1S LiPo 2000 mAh</text>
+<text class="sub" x="30" y="632">JST-PH plug · check polarity</text>
+<rect class="part pw" height="120" rx="5" width="230" x="310" y="540"></rect>
+<text class="pt" x="320" y="557">Adafruit bq25185 charger</text>
+<text class="sub" x="320" y="652">USB-C in · 3.3 V buck out</text>
+<rect class="part" height="80" rx="5" width="210" x="880" y="560"></rect>
+<text class="pt" x="890" y="577">Power slide switch</text>
+<text class="sub" x="890" y="632">SS12F15G5 · grounded = OFF</text>
+<line class="w bat" x1="190" x2="310" y1="600" y2="600"></line>
+<text class="wl" x="198" y="595">battery + / −</text>
+<text class="pin" x="318" y="604">BATT socket</text>
+<polyline class="w v33" points="350,540 350,452 560,452"></polyline>
+<text class="pin" x="332" y="576">3V</text>
+<text class="wl" text-anchor="end" x="343" y="440">3.3 V rail</text>
+<polyline class="w gnd" points="382,540 382,474 560,474"></polyline>
+<text class="pin" x="374" y="576">G</text>
+<text class="wl" x="389" y="494">ground</text>
+<text class="pin" x="568" y="456">3V3</text>
+<text class="pin" x="568" y="478">GND</text>
+<polyline class="w bat" points="430,540 430,520 150,520 150,438"></polyline>
+<text class="pin" x="418" y="576">BAT</text>
+<text class="wl" x="160" y="514">battery + to the divider</text>
+<polyline class="w dg" points="505,540 505,528 860,528 860,590 880,590"></polyline>
+<text class="pin" x="495" y="576">EN</text>
+<text class="wl" x="600" y="522">EN pad to the switch centre lug</text>
+<line class="w gnd" x1="1090" x2="1110" y1="620" y2="620"></line>
+<text class="wl" text-anchor="end" x="1088" y="658">OFF-side lug to ground</text>
+</svg>

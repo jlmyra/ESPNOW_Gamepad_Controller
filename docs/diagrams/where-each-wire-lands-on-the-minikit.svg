@@ -1,0 +1,137 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg aria-label="Top view of the MiniKit with the USB socket at the bottom. Four columns of ten pins; each pin is labelled with its printed name and the part wired to it." role="img" viewbox="0 0 980 470"><style><![CDATA[
+
+:root{ /* layout: one column, bench-sheet feel; findings first, then the drawing, then the wire-by-wire chart */
+  --bg:#f4f5f2; --surface:#ffffff; --ink:#1c2420; --muted:#5d6861; --line:#cfd5cf; --accent:#0d6b57;
+  --v33:#c0392b; --gnd:#3b4540; --an:#1f6fb2; --dg:#2e7d32; --i2c:#7b3fa0; --bat:#b9770e; --warn:#a8550a; --warnbg:#fbf0df;
+  --display:"IBM Plex Sans Condensed","Arial Narrow",sans-serif; --body:"IBM Plex Sans",system-ui,sans-serif; --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){ color-scheme:dark;
+  --bg:#141917; --surface:#1c2320; --ink:#e6ebe7; --muted:#9aa69f; --line:#34403a; --accent:#5fd0b4;
+  --v33:#ff8a7a; --gnd:#aab5ae; --an:#6db6f2; --dg:#7fd087; --i2c:#c79be6; --bat:#f0b452; --warn:#f0b452; --warnbg:#2b2416; } }
+:root[data-theme="dark"]{ color-scheme:dark;
+  --bg:#141917; --surface:#1c2320; --ink:#e6ebe7; --muted:#9aa69f; --line:#34403a; --accent:#5fd0b4;
+  --v33:#ff8a7a; --gnd:#aab5ae; --an:#6db6f2; --dg:#7fd087; --i2c:#c79be6; --bat:#f0b452; --warn:#f0b452; --warnbg:#2b2416; }
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--body)}
+main{max-width:1040px;margin:0 auto;padding:32px 20px 56px;display:flex;flex-direction:column;gap:32px}
+h1{font:600 34px/1.1 var(--display);margin:0;text-wrap:balance;letter-spacing:.01em}
+h2{font:600 21px/1.2 var(--display);margin:0 0 12px;text-wrap:balance;letter-spacing:.02em;text-transform:uppercase;color:var(--accent)}
+p{margin:0;max-width:68ch} .lede{color:var(--muted);margin-top:8px}
+.verdict{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.tile{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:14px 16px}
+.tile b{display:block;font:600 26px/1 var(--display);margin-bottom:6px;font-variant-numeric:tabular-nums}
+.tile span{color:var(--muted);font-size:14px}
+ol.find{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:10px;counter-reset:f}
+ol.find li{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:6px;padding:12px 16px;counter-increment:f}
+ol.find li.warn{border-left-color:var(--warn);background:var(--warnbg)}
+ol.find li strong{display:block} ol.find li p{color:var(--muted);font-size:15px;margin-top:2px;max-width:80ch}
+.tag{font:500 11px/1 var(--mono);text-transform:uppercase;letter-spacing:.06em;color:var(--warn);margin-right:8px}
+li:not(.warn) .tag{color:var(--accent)}
+figure{margin:0} .scroll{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:12px}
+svg{display:block;min-width:820px;width:100%;height:auto;color:var(--ink);font-family:var(--body)}
+figcaption{color:var(--muted);font-size:14px;margin-top:8px;max-width:80ch}
+.chip{fill:none;stroke:currentColor;stroke-width:1.6} .part{fill:none;stroke:var(--line);stroke-width:1.4} .part.pw{stroke:var(--bat)}
+.h{font:600 15px var(--display);fill:currentColor;letter-spacing:.03em} .pt{font:600 12.5px var(--body);fill:currentColor}
+.sub{font:11.5px var(--body);fill:var(--muted)} .pin{font:500 11.5px var(--mono);fill:currentColor} .wl{font:11.5px var(--body);fill:var(--muted)}
+.w{fill:none;stroke-width:2.2;marker-start:url(#dot);marker-end:url(#dot)}
+.an{stroke:var(--an);color:var(--an)} .dg{stroke:var(--dg);color:var(--dg)} .i2c{stroke:var(--i2c);color:var(--i2c)} .v33{stroke:var(--v33);color:var(--v33)} .gnd{stroke:var(--gnd);color:var(--gnd)} .bat{stroke:var(--bat);color:var(--bat)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px;color:var(--muted);margin-top:10px}
+.legend i{display:inline-block;width:22px;height:3px;border-radius:2px;vertical-align:middle;margin-right:6px}
+.tw{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%;min-width:720px;font-size:14.5px}
+th,td{text-align:left;padding:8px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+thead th{font:500 11.5px var(--mono);text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+tr.grp th{font:600 14px var(--display);letter-spacing:.04em;text-transform:uppercase;background:var(--bg);color:var(--accent)}
+td.num{white-space:nowrap} .g{font:500 13px var(--mono);border:1px solid var(--line);border-radius:4px;padding:1px 7px;font-variant-numeric:tabular-nums}
+.none{color:var(--muted)} td.note{color:var(--muted)} tbody tr:last-child td{border-bottom:0}
+ul.plain{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;max-width:80ch}
+footer{color:var(--muted);font-size:13.5px}
+.pp{stroke:currentColor;stroke-width:1.4} .pp.off{fill:none;stroke:var(--muted);color:var(--muted)} .px{stroke:var(--muted);stroke-width:1.3;fill:none} .pu{font:500 12px var(--body);fill:currentColor} .pn{font:11.5px var(--body);fill:var(--muted)}
+.shell{fill:none;stroke:var(--line);stroke-width:1.2}.cav{fill:var(--surface);stroke:var(--line);stroke-width:1}.bay{fill:none;stroke:var(--line);stroke-width:1;stroke-dasharray:3 3}.part{fill:var(--bg);stroke:var(--muted);stroke-width:1.1}.above{fill:none;stroke:var(--bat);stroke-width:1.1;stroke-dasharray:5 3}.ghost{fill:none;stroke:var(--line);stroke-width:1;stroke-dasharray:2 4}.opening{fill:none;stroke:var(--line);stroke-width:1;stroke-dasharray:3 3}.body{fill:none;stroke:var(--muted);stroke-width:.9;opacity:.7}.pins{fill:var(--accent);opacity:.3}.mhole{fill:var(--bg);stroke:var(--muted);stroke-width:.9}.hole{fill:var(--bg);stroke:var(--dg);stroke-width:1.3}.leg{fill:var(--muted);opacity:.25}.boss{fill:none;stroke:var(--muted);stroke-width:1;opacity:.6}.divider{fill:var(--v33);opacity:.35}.strip{fill:var(--bg);stroke:var(--accent);stroke-width:1.4}.wallp{fill:var(--muted);opacity:.55}.bun{fill:none;stroke-width:8;opacity:.28;stroke-linecap:round;stroke-linejoin:round}.bun2{fill:none;stroke-width:1.6;opacity:.85;stroke-dasharray:5 4;stroke-linecap:round}.bdot{opacity:.95}.bk{font:600 11px var(--display);fill:var(--surface)}.ml{font:11px var(--body);fill:var(--ink)}.ms{font:9.5px var(--body);fill:var(--muted)}.mb{font:600 12px var(--display);fill:var(--ink)}.mstrip{font:600 10px var(--display);fill:var(--accent)}.mp{font:9px var(--body);fill:var(--muted)}.mw{font:9.5px var(--body);fill:var(--muted)}.gh{font:9.5px var(--body);fill:var(--muted)}.mh{font:600 11px var(--display);fill:var(--muted);letter-spacing:.08em;text-transform:uppercase}.legend{display:flex;flex-wrap:wrap;gap:8px 18px;margin:14px 0 0;padding:0;list-style:none;font-size:13.5px}.legend li{display:flex;align-items:center;gap:7px;color:var(--muted)}.sw{width:16px;height:4px;border-radius:2px;flex:none}table.cut{width:100%;border-collapse:collapse;font-size:14px;margin-top:4px}table.cut th{text-align:left;font:600 12px var(--display);letter-spacing:.04em;text-transform:uppercase;color:var(--muted);border-bottom:1px solid var(--line);padding:7px 9px}table.cut td{border-bottom:1px solid var(--line);padding:7px 9px;vertical-align:top}table.cut td.n{font-family:var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}.bchip{display:inline-block;width:19px;text-align:center;border-radius:4px;font:600 11px var(--display);color:var(--surface);padding:1px 0}ol.proc{margin:12px 0 0;padding-left:22px;display:flex;flex-direction:column;gap:7px;max-width:68ch}ol.proc li{padding-left:3px}code{font:13px var(--mono);background:var(--bg);padding:1px 4px;border-radius:3px}tr.grp td{background:var(--bg);font:600 11.5px var(--display);letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+]]></style>
+<rect class="chip" height="372" rx="8" width="506" x="237" y="50"></rect>
+<text class="h" text-anchor="middle" x="490" y="38">MiniKit from above, USB socket at the bottom</text>
+<text class="sub" text-anchor="middle" x="490" y="70">antenna end</text>
+<rect class="part" height="20" rx="3" width="56" x="462" y="422"></rect><text class="sub" text-anchor="middle" x="490" y="458">USB</text>
+<circle class="pp gnd" cx="250" cy="92" fill="currentColor" r="6.5"></circle>
+<text text-anchor="end" x="226" y="96"><tspan class="pu">Ground</tspan><tspan class="pin" dx="8">GND</tspan></text>
+<circle class="pp off" cx="290" cy="92" r="6.5"></circle>
+<text text-anchor="start" x="310" y="96"><tspan class="pin">RST</tspan><tspan class="pn" dx="8">reset</tspan></text>
+<circle class="pp off" cx="690" cy="92" r="6.5"></circle><path class="px" d="M686.8 88.8L693.2 95.2M693.2 88.8L686.8 95.2"></path>
+<text text-anchor="end" x="670" y="96"><tspan class="pn">USB serial</tspan><tspan class="pin" dx="8">TXD · 1</tspan></text>
+<circle class="pp gnd" cx="730" cy="92" fill="currentColor" r="6.5"></circle>
+<text text-anchor="start" x="754" y="96"><tspan class="pin">GND</tspan><tspan class="pu" dx="8">Ground</tspan></text>
+<circle class="pp off" cx="250" cy="124" r="6.5"></circle>
+<text text-anchor="end" x="226" y="128"><tspan class="pn">not connected</tspan><tspan class="pin" dx="8">NC</tspan></text>
+<circle class="pp an" cx="290" cy="124" fill="currentColor" r="6.5"></circle>
+<text text-anchor="start" x="310" y="128"><tspan class="pin">SVP · 36</tspan><tspan class="pu" dx="8">free (was L stick VERT)</tspan></text>
+<circle class="pp off" cx="690" cy="124" r="6.5"></circle><path class="px" d="M686.8 120.8L693.2 127.2M693.2 120.8L686.8 127.2"></path>
+<text text-anchor="end" x="670" y="128"><tspan class="pn">USB serial</tspan><tspan class="pin" dx="8">RXD · 3</tspan></text>
+<circle class="pp dg" cx="730" cy="124" fill="currentColor" r="6.5"></circle>
+<text text-anchor="start" x="754" y="128"><tspan class="pin">IO27</tspan><tspan class="pu" dx="8">Toggle B up</tspan></text>
+<circle class="pp an" cx="250" cy="156" fill="currentColor" r="6.5"></circle>
+<text text-anchor="end" x="226" y="160"><tspan class="pu">free (was L stick HORZ)</tspan><tspan class="pin" dx="8">SVN · 39</tspan></text>
+<circle class="pp dg" cx="290" cy="156" fill="currentColor" r="6.5"></circle>
+<text text-anchor="start" x="310" y="160"><tspan class="pin">IO26</tspan><tspan class="pu" dx="8">Toggle A up</tspan></text>
+<circle class="pp i2c" cx="690" cy="156" fill="currentColor" r="6.5"></circle>
+<text text-anchor="end" x="670" y="160"><tspan class="pu">OLED + ADS SCL</tspan><tspan class="pin" dx="8">IO22</tspan></text>
+<circle class="pp dg" cx="730" cy="156" fill="currentColor" r="6.5"></circle>
+<text text-anchor="start" x="754" y="160"><tspan class="pin">IO25</tspan><tspan class="pu" dx="8">Buzzer</tspan></text>
+<circle class="pp an" cx="250" cy="188" fill="currentColor" r="6.5"></circle>
+<text text-anchor="end" x="226" y="192"><tspan class="pu">free (was R stick HORZ)</tspan><tspan class="pin" dx="8">IO35</tspan></text>
+<circle class="pp dg" cx="290" cy="188" fill="currentColor" r="6.5"></circle>
+<text text-anchor="start" x="310" y="192"><tspan class="pin">IO18</tspan><tspan class="pu" dx="8">Right index switch</tspan></text>
+<circle class="pp i2c" cx="690" cy="188" fill="currentColor" r="6.5"></circle>
+<text text-anchor="end" x="670" y="192"><tspan class="pu">OLED + ADS SDA</tspan><tspan class="pin" dx="8">IO21</tspan></text>
+<circle class="pp an" cx="730" cy="188" fill="currentColor" r="6.5"></circle>
+<text text-anchor="start" x="754" y="192"><tspan class="pin">IO32</tspan><tspan class="pu" dx="8">Battery sense</tspan></text>
+<circle class="pp off" cx="250" cy="220" r="6.5"></circle>
+<text text-anchor="end" x="226" y="224"><tspan class="pn">spare</tspan><tspan class="pin" dx="8">IO33</tspan></text>
+<circle class="pp dg" cx="290" cy="220" fill="currentColor" r="6.5"></circle>
+<text text-anchor="start" x="310" y="224"><tspan class="pin">IO19</tspan><tspan class="pu" dx="8">MENU button</tspan></text>
+<circle class="pp dg" cx="690" cy="220" fill="currentColor" r="6.5"></circle>
+<text text-anchor="end" x="670" y="224"><tspan class="pu">Left index switch</tspan><tspan class="pin" dx="8">IO17</tspan></text>
+<circle class="pp off" cx="730" cy="220" r="6.5"></circle><path class="px" d="M726.8 216.8L733.2 223.2M733.2 216.8L726.8 223.2"></path>
+<text text-anchor="start" x="754" y="224"><tspan class="pin">TDI · 12</tspan><tspan class="pn" dx="8">boot pin</tspan></text>
+<circle class="pp an" cx="250" cy="252" fill="currentColor" r="6.5"></circle>
+<text text-anchor="end" x="226" y="256"><tspan class="pu">free (was R stick VERT)</tspan><tspan class="pin" dx="8">IO34</tspan></text>
+<circle class="pp dg" cx="290" cy="252" fill="currentColor" r="6.5"></circle>
+<text text-anchor="start" x="310" y="256"><tspan class="pin">IO23</tspan><tspan class="pu" dx="8">OK button</tspan></text>
+<circle class="pp dg" cx="690" cy="252" fill="currentColor" r="6.5"></circle>
+<text text-anchor="end" x="670" y="256"><tspan class="pu">Right stick click</tspan><tspan class="pin" dx="8">IO16</tspan></text>
+<circle class="pp dg" cx="730" cy="252" fill="currentColor" r="6.5"></circle>
+<text text-anchor="start" x="754" y="256"><tspan class="pin">IO4</tspan><tspan class="pu" dx="8">Left stick click</tspan></text>
+<circle class="pp dg" cx="250" cy="284" fill="currentColor" r="6.5"></circle>
+<text text-anchor="end" x="226" y="288"><tspan class="pu">Toggle B down</tspan><tspan class="pin" dx="8">TMS · 14</tspan></text>
+<circle class="pp off" cx="290" cy="284" r="6.5"></circle><path class="px" d="M286.8 280.8L293.2 287.2M293.2 280.8L286.8 287.2"></path>
+<text text-anchor="start" x="310" y="288"><tspan class="pin">IO5</tspan><tspan class="pn" dx="8">boot pin</tspan></text>
+<circle class="pp gnd" cx="690" cy="284" fill="currentColor" r="6.5"></circle>
+<text text-anchor="end" x="670" y="288"><tspan class="pu">Ground</tspan><tspan class="pin" dx="8">GND</tspan></text>
+<circle class="pp off" cx="730" cy="284" r="6.5"></circle><path class="px" d="M726.8 280.8L733.2 287.2M733.2 280.8L726.8 287.2"></path>
+<text text-anchor="start" x="754" y="288"><tspan class="pin">IO0</tspan><tspan class="pn" dx="8">boot pin</tspan></text>
+<circle class="pp off" cx="250" cy="316" r="6.5"></circle>
+<text text-anchor="end" x="226" y="320"><tspan class="pn">not connected</tspan><tspan class="pin" dx="8">NC</tspan></text>
+<circle class="pp v33" cx="290" cy="316" fill="currentColor" r="6.5"></circle>
+<text text-anchor="start" x="310" y="320"><tspan class="pin">3V3</tspan><tspan class="pu" dx="8">3.3 V from charger</tspan></text>
+<circle class="pp off" cx="690" cy="316" r="6.5"></circle><path class="px" d="M686.8 312.8L693.2 319.2M693.2 312.8L686.8 319.2"></path>
+<text text-anchor="end" x="670" y="320"><tspan class="pn">5 V pin</tspan><tspan class="pin" dx="8">VCC</tspan></text>
+<circle class="pp off" cx="730" cy="316" r="6.5"></circle><path class="px" d="M726.8 312.8L733.2 319.2M733.2 312.8L726.8 319.2"></path>
+<text text-anchor="start" x="754" y="320"><tspan class="pin">IO2</tspan><tspan class="pn" dx="8">boot pin, LED</tspan></text>
+<circle class="pp off" cx="250" cy="348" r="6.5"></circle><path class="px" d="M246.8 344.8L253.2 351.2M253.2 344.8L246.8 351.2"></path>
+<text text-anchor="end" x="226" y="352"><tspan class="pn">flash pin</tspan><tspan class="pin" dx="8">SD2 · 9</tspan></text>
+<circle class="pp dg" cx="290" cy="348" fill="currentColor" r="6.5"></circle>
+<text text-anchor="start" x="310" y="352"><tspan class="pin">TCK · 13</tspan><tspan class="pu" dx="8">Toggle A down</tspan></text>
+<circle class="pp off" cx="690" cy="348" r="6.5"></circle><path class="px" d="M686.8 344.8L693.2 351.2M693.2 344.8L686.8 351.2"></path>
+<text text-anchor="end" x="670" y="352"><tspan class="pn">boot pin</tspan><tspan class="pin" dx="8">TDO · 15</tspan></text>
+<circle class="pp off" cx="730" cy="348" r="6.5"></circle><path class="px" d="M726.8 344.8L733.2 351.2M733.2 344.8L726.8 351.2"></path>
+<text text-anchor="start" x="754" y="352"><tspan class="pin">SD1 · 8</tspan><tspan class="pn" dx="8">flash pin</tspan></text>
+<circle class="pp off" cx="250" cy="380" r="6.5"></circle><path class="px" d="M246.8 376.8L253.2 383.2M253.2 376.8L246.8 383.2"></path>
+<text text-anchor="end" x="226" y="384"><tspan class="pn">flash pin</tspan><tspan class="pin" dx="8">CMD · 11</tspan></text>
+<circle class="pp off" cx="290" cy="380" r="6.5"></circle><path class="px" d="M286.8 376.8L293.2 383.2M293.2 376.8L286.8 383.2"></path>
+<text text-anchor="start" x="310" y="384"><tspan class="pin">SD3 · 10</tspan><tspan class="pn" dx="8">flash pin</tspan></text>
+<circle class="pp off" cx="690" cy="380" r="6.5"></circle><path class="px" d="M686.8 376.8L693.2 383.2M693.2 376.8L686.8 383.2"></path>
+<text text-anchor="end" x="670" y="384"><tspan class="pn">flash pin</tspan><tspan class="pin" dx="8">SD0 · 7</tspan></text>
+<circle class="pp off" cx="730" cy="380" r="6.5"></circle><path class="px" d="M726.8 376.8L733.2 383.2M733.2 376.8L726.8 383.2"></path>
+<text text-anchor="start" x="754" y="384"><tspan class="pin">CLK · 6</tspan><tspan class="pn" dx="8">flash pin</tspan></text>
+</svg>

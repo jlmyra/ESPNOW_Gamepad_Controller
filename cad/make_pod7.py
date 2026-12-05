@@ -1,0 +1,293 @@
+"""Trigger pod v7 (v6 + wider spine, wire retaining clips).
+
+v7: SPINE 8 -> 14, so the flat between the triggers grows 6 mm and the bays
+move 3 mm outboard each (separation 24 -> 30).  BP_X0 and BASE_X1 were defined
+by mirroring a fixed coordinate about the bay centre, which moved the switch
+twice as far as the bay; they are now bay-relative so the assembly travels
+rigidly.  Outboard mounts 44.5 -> 43.5 to keep a web between the screw hole
+and the relocated bay wall.  Short bridges over the wire channels hold the
+wires captive while they are pulled through into the tub.
+
+
+v5 (v4 + four tub screws, mirrored stands, longer slots, pivot keepers).
+
+v4: A9's upright, slot-adjustable D2F on a drop-in stand.
+
+Reproduces the A9 shoulder mechanism inside the ovate pod:
+  - D2F-01L upright, body 12.8 along Z, lever hinge at the TOP, lever face
+    toward the trigger, pins toward the near (oval) wall
+  - two M2x10 through the switch's own mounting holes into horizontal
+    obround slots in a bracket plate, with captive M2 nuts in tracks behind
+    -> +/- SW_ADJ of fore/aft travel = lever preload adjustment
+  - the bracket is part of a separate STAND that drops into vertical slots
+    in the bay walls; the tub floor traps it.  Adjustment is done on the
+    bench with the stand out of the pod.
+
+The hinge must be at the top: during a pull only points BELOW the pivot
+swing toward the switch, and the pivot sits near the pod ceiling, so the
+pad that presses the lever tip has to live near the pod floor.
+
+Coordinates: x right, plan y down from far edge (3D Y = -y), Z up,
+tub floor underside at Z = 0.  Pod hangs below: Z from 0 to -DEPTH."""
+import sys, os, math
+import cadquery as cq
+
+OUT = sys.argv[1] if len(sys.argv) > 1 else "out_v6"
+CX = 70.0
+
+# ── D2F-01L upright (values carried over from A9) ──
+D2F_Z, D2F_Y, D2F_X = 12.8, 6.5, 5.8      # length(Z), lever-face→pin-face(Y), thickness(X)
+HOLE_D, HOLE_PITCH, HOLE_FROM_BACK = 2.0, 6.5, 1.9   # through the thickness, measured
+LEVER_STANDOFF = 3.75      # lever tip → switch face at rest (A9 estimate; the slots absorb it)
+LEVER_OVERHANG = 2.0       # lever tip past the body end when pressed flat (A9, measured)
+PIN_LEN_SW, PIN_PITCH = 3.5, 5.08
+SW_ADJ = 1.6               # switch slides +/- this far about Y_SW_CEN
+BRKT_T = 4.0
+NUT_AF, NUT_T = 4.0, 1.6
+
+# ── pod envelope ──
+HALF_W = 30.1
+X0, X1 = CX - HALF_W, CX + HALF_W
+Y0, Y1 = 57.9, 86.8
+WALL, FLOOR = 2.0, 0.8
+Y_IN = Y0 + WALL                       # 59.9
+DEPTH = 18.0                           # +1 over v3: the upright switch needs the height
+ZF = -DEPTH + FLOOR                    # -17.2  inner floor
+SPINE, TRIG_W, RIB = 14.0, 15.6, 2.0   # v7: was 8.0
+XB1_L = CX - SPINE / 2                 # 66.0
+XB0_L = XB1_L - TRIG_W - 0.5           # 49.4
+BAY_NEAR = 79.7
+TONGUE = 0.8
+
+PIV_Y, PIV_Z, PIV_R = Y_IN + 2.7, -2.5, 2.2      # 62.6, -2.5
+FACE_Z0, FACE_Z1, FACE_PROUD, FACE_CROWN = -11.8, -0.5, 2.0, 3.0
+SILL_Z = -14.6
+
+# ── switch placement ──
+SW_ZB = -14.5                          # body bottom  (top at -1.7, 1.7 under the tub floor)
+SW_ZT = SW_ZB + D2F_Z
+SW_ZC = SW_ZB + D2F_Z / 2              # -8.1
+HOLE_ZS = [SW_ZC - HOLE_PITCH / 2, SW_ZC + HOLE_PITCH / 2]
+# Fore/aft scheme.  Y_PAD and the stop are fixed; the slot runs from the most
+# forward position the stop allows (so no setting can crush the lever) rearward
+# until the pins would foul the near wall.
+Y_PAD_REST = 64.25                     # pad back face at rest
+Y_SW_FWD   = 66.2                      # forward slot end: switch face 1.0 proud of the stand front
+Y_SW_CEN   = Y_SW_FWD + SW_ADJ         # 68.4  slot centre
+Y_SW = 67.4                            # modelled/recommended build position (stop still protects the lever)
+HOLE_Y = Y_SW_CEN + D2F_Y - HOLE_FROM_BACK   # 73.0
+BAYC = (XB0_L + XB1_L) / 2             # bay centre
+BP_X0 = XB0_L + 1.2                    # bracket plate, OUTER side of the bay.
+                                       # v7: bay-relative.  Was 2*BAYC-64.8, which
+                                       # moved the plate 2 mm per 1 mm of bay travel.
+BP_X1 = BP_X0 + BRKT_T
+SW_X0 = BP_X1                          # switch sits against the plate's +X face, toward the spine
+SW_X1 = SW_X0 + D2F_X
+SW_XC = (SW_X0 + SW_X1) / 2
+
+# ── trigger pad (A9 proportions) ──
+Y_PAD  = Y_PAD_REST                    # lever tip at rest sits 0.6 behind it = preload
+PAD_Z0 = SW_ZB - LEVER_OVERHANG - 0.2  # -16.7
+PAD_Z1 = SW_ZB - 0.2                   # -14.7
+PAD_HW = 2.3
+
+# ── stand ──
+BASE_Y0 = 67.2                         # stand front face = the full-pull stop
+BASE_X1 = XB1_L - 2.1                  # v7: bay-relative (was 2*BAYC-52.0)
+BW_Y0, BW_Y1 = 76.2, 78.2              # back wall (tongues into the bay-wall slots)
+NOTCH_X0, NOTCH_X1 = SW_X0 + 0.2, SW_X1 + 0.4    # lever swings through the base here
+NOTCH_Y1 = 70.2
+
+# travel to the stop, and the angle it happens at
+_dy, _dz = Y_PAD - PIV_Y, (PAD_Z0 + PAD_Z1) / 2 - PIV_Z
+def pad_dy(deg):
+    t = math.radians(deg)
+    return _dy * (math.cos(t) - 1) - _dz * math.sin(t)
+def solve_stop():
+    lo, hi = 0.0, 30.0
+    for _ in range(60):
+        m = (lo + hi) / 2
+        if pad_dy(m) < BASE_Y0 - Y_PAD: lo = m
+        else: hi = m
+    return lo
+TRAVEL_DEG = solve_stop()
+
+MOUNT = [(CX, 83.3), (CX, 66.0), (43.5, 68.9), (2 * CX - 43.5, 68.9)]   # v7: 44.5 -> 43.5
+WIRE_HOLE = (CX, Y0 + WALL + 1.0, 5.0)
+WIRE2 = (CX, 76.0, 5.0)
+NEAR_EDGE = 86.9
+PIN_HEAD, PIN_LEN = 2.0, 20.0
+
+def bx(x0, x1, y0, y1, z0, z1):
+    return cq.Workplane("XY").box(x1-x0, y1-y0, z1-z0, centered=False).translate((x0, -y1, z0))
+def zcyl(x, y, d, z0, z1):
+    return cq.Workplane("XY").add(cq.Solid.makeCylinder(d/2, z1-z0, cq.Vector(x, -y, z0), cq.Vector(0,0,1)))
+def xcyl(y, z, d, x0, x1):
+    return cq.Workplane("XY").add(cq.Solid.makeCylinder(d/2, x1-x0, cq.Vector(x0, -y, z), cq.Vector(1,0,0)))
+def mirror(s):
+    return s.mirror("YZ", (CX, 0, 0))
+
+# ── pod shell ──
+def make_shell():
+    yf, yn = -Y0, -Y1
+    yc = yn + 12.0
+    sh = (cq.Workplane("XY").moveTo(X0, yf).lineTo(X1, yf).lineTo(X1, yc)
+          .threePointArc((CX, yn), (X0, yc)).close().extrude(-DEPTH))
+    for cx_ in (X0, X1):
+        try:
+            sh = (sh.edges("|Z").edges(cq.selectors.BoxSelector(
+                (cx_-0.1, yf-0.1, -DEPTH-1), (cx_+0.1, yf+0.1, 1))).fillet(3.0))
+        except Exception: pass
+    try: sh = sh.faces("<Z").edges().chamfer(0.8)
+    except Exception: pass
+    return sh
+
+body = make_shell()
+pod = body
+px0_L, px1_L = XB0_L + 0.25, XB1_L - 0.25
+holes_L = []
+holes_L.append(bx(XB0_L, XB1_L, Y_IN, BAY_NEAR, ZF, 1))                       # bay
+holes_L.append(bx(px0_L - 0.3, px1_L + 0.3, Y0 - 1, Y_IN + 0.5, SILL_Z, 1))   # face opening
+holes_L.append(bx(XB0_L - TONGUE - 0.15, XB1_L + TONGUE + 0.15,               # stand slot
+                  BW_Y0 - 0.15, BW_Y1 + 0.15, ZF, 1))
+pin_x0_L = XB0_L - RIB - PIN_HEAD                                             # pivot pin slots
+holes_L.append(bx(XB0_L - RIB - 0.01, XB0_L + 0.01, PIV_Y-1.05, PIV_Y+1.05, PIV_Z-1.05, 1))
+holes_L.append(bx(pin_x0_L - 0.2, XB0_L - RIB, PIV_Y-2.2, PIV_Y+2.2, PIV_Z-2.2, 1))
+holes_L.append(bx(XB1_L - 0.01, min(pin_x0_L + PIN_HEAD + PIN_LEN + 0.1, CX + 0.01),
+                  PIV_Y-1.05, PIV_Y+1.05, PIV_Z-1.05, 1))
+holes_L.append(bx(XB1_L - 0.01, CX + 0.01, 74.2, 78.5, -4.5, 1))              # wire notch
+holes_L.append(bx(XB1_L - 0.01, XB1_L + 1.9, PIV_Y - 1.9, PIV_Y + 1.9, -0.8, 1))  # recess for the inner keeper cap
+for h in holes_L + [mirror(h) for h in holes_L]:
+    pod = pod.cut(h)
+# v6: wire channel behind the stand.  The gap from the stand back wall (78.2) to
+# BAY_NEAR was only 1.5 mm.  The near wall is 3.2-6.9 mm thick here, so relieving it
+# to y 82.0 over the bay width gives 3.8 mm and still leaves >=1.7 mm of outer skin.
+WIRE_CH = (XB0_L + 4.1, XB1_L, 79.4, 82.0, -14.0)   # v7: follows the bay
+holes_L.append(bx(WIRE_CH[0], WIRE_CH[1], WIRE_CH[2], WIRE_CH[3], WIRE_CH[4], 1))
+pod = pod.cut(holes_L[-1]).cut(mirror(holes_L[-1]))
+
+pod = pod.cut(bx(CX - 2.6, CX + 2.6, 74.2, 79.5, -6.0, 1))
+
+# ── v7: wire retaining clips ────────────────────────────────────────────────
+# The wire channels were open all the way to the top face, so the wires lifted
+# out while the loom was pulled up into the tub.  Short bridges 1.2 mm thick
+# roof the channel at intervals: thread a wire under a 3 mm bridge and it stays
+# put, without the fiddle of threading a full-length tunnel before soldering.
+# Spans are 4.3 mm (notch) and 2.6 mm (behind the stand), both short enough to
+# bridge cleanly whichever way up the pod is printed.
+CLIP_T = 1.2
+clips_L = [bx(64.5, 67.5, 74.2, 78.5, -CLIP_T, 0)]                 # wire notch
+for cx0 in (WIRE_CH[0] + 2.0, WIRE_CH[1] - 4.5):                   # behind the stand
+    clips_L.append(bx(cx0, cx0 + 3.0, WIRE_CH[2], WIRE_CH[3], -CLIP_T, 0))
+for c in clips_L:
+    pod = pod.union(c).union(mirror(c))
+for (mx, my) in MOUNT:
+    pod = pod.cut(zcyl(mx, my, 3.4, -DEPTH-1, 1))
+    pod = pod.cut(zcyl(mx, my, 6.0, -DEPTH-1, -DEPTH + 5.0))
+pod = pod.cut(zcyl(*WIRE_HOLE[:2], WIRE_HOLE[2], ZF + 2, 1))
+pod = pod.cut(zcyl(*WIRE2[:2], WIRE2[2], -8.0, 1))
+
+# ── stand (one part, two needed) ──
+def stand():
+    s = bx(XB0_L - TONGUE, XB1_L + TONGUE, BW_Y0, BW_Y1, ZF, 0)          # back wall + tongues
+    s = s.cut(bx(SW_XC - 3.5, SW_XC + 3.5, BW_Y0 - 1, BW_Y1 + 1, -13.6, 0.01))  # pins / wires:
+    # v6: open to the top and 7.0 wide (was closed at -2.4, 5.2 wide).  The top
+    # terminal sits near Z -3.0, so a solder blob had only 0.6 mm of room and the
+    # tab had to be bent.  Open-topped also lets the loom drop in instead of thread.
+    s = s.union(bx(BP_X0, BP_X1, BASE_Y0, BW_Y0, ZF, 0))                 # bracket plate
+    s = s.union(bx(BP_X0, BASE_X1, BASE_Y0, BW_Y0, ZF, SW_ZB))           # base / switch ledge
+    s = s.cut(bx(NOTCH_X0, NOTCH_X1, BASE_Y0 - 1, NOTCH_Y1, ZF - 1, SW_ZB + 0.01))  # lever swing
+    for hz in HOLE_ZS:
+        s = s.cut(cq.Workplane("YZ").workplane(offset=BP_X0 - 1).center(-HOLE_Y, hz)
+                  .slot2D(2*SW_ADJ + 2.3, 2.3, 0).extrude(BRKT_T + 2))   # adjustment slot
+        s = s.cut(bx(BP_X0 - 0.1, BP_X0 + NUT_T + 0.3,                   # captive-nut track (outer face)
+                     HOLE_Y - SW_ADJ - 2.45, min(HOLE_Y + SW_ADJ + 2.45, BW_Y0),
+                     hz - NUT_AF/2 - 0.15, hz + NUT_AF/2 + 0.15))
+    try: s = s.edges(cq.selectors.BoxSelector((BP_X0-1, -BASE_Y0-0.2, SW_ZB-0.2),
+                                              (BASE_X1+1, -BASE_Y0+0.2, SW_ZB+0.2))).chamfer(0.6)
+    except Exception: pass
+    return s
+stand_L = stand()
+stand_R = mirror(stand_L)
+
+# ── pivot keepers: fill the open slot above the pivot screw so it cannot lift ──
+KEEP_Z = PIV_Z + 1.05                       # just above a 2 mm screw
+RX0, RX1 = XB0_L - RIB, XB0_L               # rib slot
+def keeper_outer():
+    k = bx(RX0 + 0.02, RX1 - 0.05, PIV_Y - 0.95, PIV_Y + 0.95, KEEP_Z, 0)            # tongue on the screw
+    k = k.union(bx(RX0 - 0.1, RX0 + 0.1, PIV_Y - 0.95, PIV_Y + 0.95, -0.5, 0))       # joins tongue to wing above the head
+    return k.union(bx(pin_x0_L - 0.1, RX0 - 0.03, PIV_Y - 2.1, PIV_Y + 2.1, -0.5, 0))   # wing over the head pocket
+def keeper_inner():
+    k = bx(XB1_L + 0.1, XB1_L + 1.8, PIV_Y - 1.8, PIV_Y + 1.8, -0.8, 0)              # cap in the spine recess
+    return k.union(bx(XB1_L + 0.1, XB1_L + 1.85, PIV_Y - 0.95, PIV_Y + 0.95, KEEP_Z, -0.79))
+keep_out, keep_in = keeper_outer(), keeper_inner()
+
+# ── trigger ──
+def trigger():
+    px0, px1 = px0_L, px1_L
+    ye, yc_face = Y0 - FACE_PROUD, Y0 - FACE_CROWN
+    xm = (px0 + px1) / 2
+    face = (cq.Workplane("XY").workplane(offset=FACE_Z0)
+            .moveTo(px0, -(Y_IN + 0.3)).lineTo(px0, -ye)
+            .threePointArc((xm, -yc_face), (px1, -ye))
+            .lineTo(px1, -(Y_IN + 0.3)).close().extrude(FACE_Z1 - FACE_Z0))
+    try:
+        face = face.edges(cq.selectors.BoxSelector(
+            (px0-1, -ye-0.05, -40), (px1+1, -yc_face+0.5, 5))).fillet(1.0)
+    except Exception: print("face fillet failed")
+    t = face
+    t = t.union(bx(px0, px1, Y_IN + 0.2, Y_IN + 1.6, PAD_Z0, FACE_Z1))        # leg / back plate
+    t = t.union(xcyl(PIV_Y, PIV_Z, 2*PIV_R, px0, px1))                        # pivot barrel
+    t = t.union(bx(px0, px1, Y_IN + 0.2, PIV_Y, PIV_Z - PIV_R, PIV_Z + PIV_R))# web to barrel
+    t = t.union(bx(px0, px1, Y_IN + 1.6, Y_PAD, PAD_Z0, PAD_Z1))              # pad + stop shoulders
+    t = t.union(bx(px0, px1, Y_IN, Y_IN + 0.2, -16.4, -15.0))                 # rest stop on far wall
+    t = t.cut(xcyl(PIV_Y, PIV_Z, 2.2, px0 - 1, px1 + 1))                      # pivot bore
+    return t
+trig_L = trigger()
+trig_R = mirror(trig_L)
+
+def pull(s, deg):
+    return s.rotate((0, -PIV_Y, PIV_Z), (1, -PIV_Y, PIV_Z), -deg)
+
+def switch_dummy(y_sw=Y_SW, pressed=0.0):
+    """Body + pins + lever, lever hinge at the top.  pressed = tip travel (mm)."""
+    s = bx(SW_X0, SW_X1, y_sw, y_sw + D2F_Y, SW_ZB, SW_ZT)
+    for dz in (-PIN_PITCH, 0, PIN_PITCH):
+        s = s.union(bx(SW_XC - 0.45, SW_XC + 0.45, y_sw + D2F_Y, y_sw + D2F_Y + PIN_LEN_SW,
+                       SW_ZC + dz - 0.3, SW_ZC + dz + 0.3))
+    gap = max(LEVER_STANDOFF - pressed, 0.0)
+    lev = bx(SW_XC - 1.5, SW_XC + 1.5, y_sw - 0.3, y_sw, SW_ZB - LEVER_OVERHANG, SW_ZT)
+    ang = math.degrees(math.atan2(gap, SW_ZT - (SW_ZB - LEVER_OVERHANG)))
+    return s.union(lev.rotate((0, -y_sw, SW_ZT), (1, -y_sw, SW_ZT), ang))
+
+guide = (bx(CX-29.5, CX+29.5, 54.0, NEAR_EDGE, -1.6, 0)
+         .union(bx(CX-29.5, CX+29.5, NEAR_EDGE, NEAR_EDGE + 2.0, -1.6, 4.0)))
+for (mx, my) in MOUNT + [WIRE_HOLE[:2], WIRE2[:2]]:
+    guide = guide.cut(zcyl(mx, my, 2.6, -3, 6))
+guide = guide.cut(bx(CX-0.4, CX+0.4, NEAR_EDGE-2.5, NEAR_EDGE+3, -1.7, -1.0))
+
+if __name__ == "__main__" and not os.environ.get("POD_NO_EXPORT"):
+    import trimesh
+    os.makedirs(OUT, exist_ok=True)
+    print(f"DEPTH={DEPTH}  stop at {TRAVEL_DEG:.2f} deg  pad travel {pad_dy(TRAVEL_DEG):.2f} mm "
+          f"(A9 = 2.97)  lever standoff {LEVER_STANDOFF}")
+    parts = {"TPOD7_body": pod, "TPOD7_trigger_L": trig_L, "TPOD7_trigger_R": trig_R,
+             "TPOD7_stand_L": stand_L, "TPOD7_stand_R": stand_R,
+             "TPOD7_keeper_outer_print2": keep_out, "TPOD7_keeper_inner_print2": keep_in,
+             "TPOD7_drill_guide_4hole": guide}
+    for n, p in parts.items():
+        ok = False
+        for tol, ang in ((0.005, 0.02), (0.01, 0.03), (0.02, 0.05), (0.05, 0.1)):
+            cq.exporters.export(p, f"{OUT}/{n}.stl", tolerance=tol, angularTolerance=ang)
+            if trimesh.load(f"{OUT}/{n}.stl").is_watertight: ok = True; break
+        cq.exporters.export(p, f"{OUT}/{n}.step")
+        b = p.val().BoundingBox()
+        print(f"{n}: valid={p.val().isValid()} solids={len(p.solids().vals())} watertight={ok} "
+              f"size=({b.xlen:.1f} x {b.ylen:.1f} x {b.zlen:.1f})")
+    asm = cq.Assembly()
+    for n, p in (("pod", pod), ("trigger_L", trig_L), ("trigger_R", trig_R),
+                 ("stand_L", stand_L), ("stand_R", stand_R), ("keep_o", keep_out), ("keep_i", keep_in), ("keep_o2", mirror(keep_out)), ("keep_i2", mirror(keep_in)),
+                 ("switch_L", switch_dummy()), ("switch_R", mirror(switch_dummy()))):
+        asm.add(p, name=n)
+    asm.export(f"{OUT}/TPOD7_assembly.step")
+    print("Assembly exported.")
