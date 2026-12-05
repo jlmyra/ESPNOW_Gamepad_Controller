@@ -1,0 +1,14 @@
+# Generated geometry - rebuild with cad/make_a16.py, make_jig.py, make_pod7.py
+geometry/
+out/
+*.stl
+*.step
+
+# Superseded work kept on disk only
+archive/
+
+# Slicer output
+*.gcode
+*.bgcode
+
+.DS_Store
