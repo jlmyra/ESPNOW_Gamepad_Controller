@@ -20,26 +20,35 @@ Everything else — stick calibration, live monitoring, the I2C scan, the displa
 patterns — is in Diagnostics and is better there. In particular, **calibrate sticks
 from the firmware, not from here**: see the warning below.
 
-## Before you use this on the ADS1115 controller
+## On the ADS1115 controller
 
-This sketch predates the ADS1115 and knows nothing about it. There is no reference to
-the converter, to address `0x48`, to the `cal16` key or to the `hasads` latch anywhere
-in it. On a controller that reads its sticks through the converter, three things
-misbehave, none of them loudly:
+At start-up the sketch probes the bus for an ADS1115 at `0x48` and says which
+controller it is talking to. It does not read the converter — a bare bus probe is
+enough, and no ADS library is needed.
 
-- **`s` stick calibration writes the key `cal`.** That controller's firmware reads
-  `cal16`, so the result is ignored completely. It looks like it worked. Use
+The battery sweep, the input coverage test and the buzzer sweep behave the same on
+both controllers; none of them goes near the sticks, and GPIO 32 is on ADC1 either
+way. **The two stick menus do not apply when the converter is present**, and the
+sketch now says so and stops rather than appearing to work:
+
+- **`s` stick calibration** saves under the key `cal`. A converter controller's
+  firmware reads `cal16`, so the result would be discarded without a word. Use
   **MENU → Calibrate sticks** in the firmware instead, on either controller — it
-  writes whichever key matches the board it is running on.
-- **`m` monitor reads GPIO 34–39 directly.** Those pins are soldered to nothing on
-  the ADS board, so it shows floating noise, not stick position. Use
+  writes whichever key matches the board it is running on, and it runs on an
+  assembled controller rather than a bench.
+- **`m` monitor** reads GPIO 34–39 directly, which are soldered to nothing on that
+  board, so it would report floating pins as stick position. Use
   **Diagnostics → Stick test**.
-- **`w` wipe removes `cal`, `vslope` and `voff` only.** It does not touch `cal16` or
-  `hasads`, so it cannot return a converter board to behaving like a plain one.
-  Erasing the whole NVS partition is currently the only way to clear that latch.
 
-The battery sweep, the input coverage test and the buzzer sweep are unaffected —
-none of them goes near the sticks. GPIO 32 is on ADC1 either way.
+### Resetting a converter board
+
+`hasads` is a one-way latch: once a board has seen an ADS1115 the firmware keeps
+insisting on it, and refuses to fall back to unconnected pins that can read as full
+throttle. **`w` is the way to clear it.** It removes every key the firmware reads —
+`cal`, `cal16`, `hasads`, `vslope` and `voff` — and lists them before asking.
+
+Erasing the whole NVS partition would also work, but it takes the battery fit with
+it, and that costs twenty minutes with a meter to recreate.
 
 ## Installing
 
@@ -56,13 +65,15 @@ none of them goes near the sticks. GPIO 32 is on ADC1 either way.
 ```
   m   monitor every input live, on serial and the OLED at once   (superseded)
   b   battery sweep and least-squares fit
-  s   stick calibration                                          (superseded — see above)
+  s   stick calibration                                          (superseded)
   c   input coverage test
   z   buzzer test, including a 1000-5000 Hz sweep
   d   I2C scan and display patterns                              (superseded)
   p   print what is currently stored
-  w   wipe stored calibration                                    (incomplete — see above)
+  w   wipe all stored calibration, including the hasads latch
 ```
+
+`m` and `s` stop with an explanation when an ADS1115 is on the bus.
 
 ## Battery sweep (menu `b`)
 

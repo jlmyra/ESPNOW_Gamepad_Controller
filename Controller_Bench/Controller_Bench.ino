@@ -53,6 +53,10 @@
   #define STICK_DEADZONE  60
 #endif
 
+#ifndef ADS1115_ADDR         // absent from a Controller_Config.h predating the converter
+  #define ADS1115_ADDR  0x48
+#endif
+
 U8G2_SSD1309_128X64_NONAME0_F_HW_I2C display(U8G2_R0, U8X8_PIN_NONE);
 Preferences prefs;
 
@@ -81,9 +85,21 @@ const Btn BTN[] = {
 };
 const int BTN_COUNT = sizeof(BTN) / sizeof(BTN[0]);
 
-// ---- battery calibration, new keys the main firmware can adopt --------------
+// ---- battery calibration ----------------------------------------------------
 float vSlope = 0.0f;       // volts per mV at the pin;  0 = not calibrated
 float vOffset = 0.0f;
+
+// ---- which controller is this? ----------------------------------------------
+// This sketch reads the sticks on the ESP32's own converter.  The second
+// controller reads them through an ADS1115 at 0x48 and leaves GPIO 34-39
+// soldered to nothing, which makes two menu entries here worse than useless on
+// that board: 's' would save under the key "cal", which that firmware never
+// reads, and 'm' would report floating pins as stick position.  A bare bus
+// probe tells the two apart, so no ADS library is needed.
+//
+// Everything this sketch is actually for - the battery sweep on GPIO 32, the
+// input coverage test and the buzzer sweep - is the same on both controllers.
+bool adsPresent = false;
 
 // ============================================================================
 //                              SMALL HELPERS
@@ -104,6 +120,25 @@ void buzzOff() {
 #endif
 }
 void beep(uint16_t f, uint16_t ms) { buzzOn(f); delay(ms); buzzOff(); }
+
+// True when an ADS1115 answers at its address, i.e. this is the converter
+// controller and the stick menus below do not apply to it.
+bool probeAds() {
+  Wire.beginTransmission(ADS1115_ADDR);
+  return Wire.endTransmission() == 0;
+}
+
+// Used by the two stick menus.  Returns true when the caller should stop.
+bool stickMenuBlocked(const char *what) {
+  if (!adsPresent) return false;
+  Serial.printf("\n  %s is not meaningful on this controller.\n", what);
+  Serial.println(F("  An ADS1115 answered at 0x48, so the sticks are read through the"));
+  Serial.println(F("  converter and GPIO 34-39 are unconnected on this board."));
+  Serial.println(F("  Calibrate from the firmware instead: MENU > Calibrate sticks,"));
+  Serial.println(F("  which writes the key that matches whichever board it runs on.\n"));
+  show2("ADS BOARD", "use the firmware");
+  return true;
+}
 
 bool pressed(uint8_t pin) { return digitalRead(pin) == LOW; }
 
@@ -284,6 +319,8 @@ void batterySweep() {
 void stickCalibrate() {
   int16_t mid[AXIS_COUNT], lo[AXIS_COUNT], hi[AXIS_COUNT], jit[AXIS_COUNT];
 
+  if (stickMenuBlocked("Stick calibration")) return;
+
   Serial.println(F("\n=== stick calibration ==="));
   Serial.println(F("1. Let both sticks sit at rest. Do not touch them."));
   show2("STICK CAL", "centre: hands off");
@@ -431,6 +468,8 @@ void coverage() {
 // ============================================================================
 
 void monitor() {
+  if (stickMenuBlocked("The live monitor")) return;
+
   Serial.println(F("\n=== monitor ===  any serial key to stop\n"));
   while (!anyKey()) {
     int raw[AXIS_COUNT];
@@ -566,7 +605,16 @@ void setup() {
   prefs.begin("gamepad", false);
   loadAll();
 
+  adsPresent = probeAds();
+
   Serial.println(F("\n\nController_Bench ready."));
+  if (adsPresent) {
+    Serial.println(F("  ADS1115 found at 0x48: this is the converter controller."));
+    Serial.println(F("  Battery sweep (b), coverage (c) and buzzer (z) work as usual."));
+    Serial.println(F("  Stick menus (s, m) do not apply - use the firmware's own menu."));
+  } else {
+    Serial.println(F("  No ADS1115 on the bus: sticks are on the ESP32 converter."));
+  }
   printStored();
   beep(TONE_INFO, 80);
   menu();
@@ -586,12 +634,25 @@ void loop() {
     case 'd': displayTest();    break;
     case 'p': printStored();    break;
     case 'w':
-      Serial.print(F("  wipe stick and battery calibration? (y/n) > "));
+      // Clears every key the firmware reads, not just the ones this sketch
+      // writes.  cal16 is the ADS controller's stick calibration and hasads is
+      // the one-way latch that makes a board insist on the converter; without
+      // removing those two, erasing the whole NVS partition was the only way
+      // to return a converter board to behaving like a plain one, and that
+      // takes the battery fit with it.
+      Serial.println(F("  wipe ALL stored calibration:"));
+      Serial.println(F("    cal     stick calibration, ESP32 converter"));
+      Serial.println(F("    cal16   stick calibration, ADS1115"));
+      Serial.println(F("    hasads  the latch that marks this board as an ADS one"));
+      Serial.println(F("    vslope / voff   the battery divider fit"));
+      Serial.print(F("  proceed? (y/n) > "));
       { String a = readLine(); a.trim();
         if (a.equalsIgnoreCase("y")) {
-          prefs.remove("cal"); prefs.remove("vslope"); prefs.remove("voff");
+          prefs.remove("cal");    prefs.remove("cal16");  prefs.remove("hasads");
+          prefs.remove("vslope"); prefs.remove("voff");
           loadAll();
-          Serial.println(F("  wiped\n"));
+          Serial.println(F("  wiped. Re-run the battery sweep, and calibrate the"));
+          Serial.println(F("  sticks from the firmware's own menu.\n"));
         } else Serial.println(F("  kept\n")); }
       break;
     default: Serial.println(F("  unknown")); break;
