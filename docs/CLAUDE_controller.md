@@ -12,16 +12,55 @@ MultiWii drone transmitters, and the gamepad controller that drives the RC cars.
 
 ## Transmitter Variants
 
-| Variant | Folder | Use Case |
-|---------|--------|----------|
-| Standard | `NEW_FPV_Transmitter_Code_ESP32_ESPNOW/` | Spring-return joysticks, drone |
-| No-Spring | `Transmitter_ESP32_No_Spring_Joy/` | No-spring throttle (linear mapping, EMA smoothing) |
-| Gamepad | `ESPNOW_Gamepad_Controller/` | 3D-printed gamepad, drives the RC cars |
-| Bench tool | `Controller_Bench/` | Calibration and hardware checkout for the gamepad |
+Each lives in its own repository; only the gamepad is in this one.
+
+| Variant | Repository | Use Case |
+|---------|-----------|----------|
+| Standard | `NEW_FPV_Transmitter_Code_ESP32_ESPNOW` | Spring-return joysticks, drone |
+| No-Spring | `Transmitter_ESP32_No_Spring_Joy` | No-spring throttle (linear mapping, EMA smoothing) |
+| **Gamepad** | **`ESPNOW_Gamepad_Controller` — this repo** | 3D-printed gamepad, drives the RC cars |
+| Bench tool | `Controller_Bench/`, inside this repo | Divider calibration for the gamepad. Stick calibration and hardware checkout now live in the firmware's own menu |
 
 The gamepad sends the same 7-byte packet as the drone transmitters, so a drone
 profile could be added later without touching the drone. It currently supports
 cars only.
+
+## Repository layout
+
+The repository root **is** the Arduino sketch folder: `ESPNOW_Gamepad_Controller.ino`
+sits at the top level and the folder name matches it, which is what the IDE
+requires. Everything else hangs off that.
+
+```
+ESPNOW_Gamepad_Controller/
+├── ESPNOW_Gamepad_Controller.ino   firmware, both controllers
+├── Controller_Config.h             authoritative pin map
+├── ESPNOW_Packets.h                byte-identical with the car repo
+├── Controller_Bench/               divider-calibration sketch
+├── cad/                            make_a16.py, make_jig.py, make_pod7.py
+├── docs/                           notes, wiring chart, diagrams/*.svg
+└── geometry/                       STL, 3mf, bgcode — gitignored
+```
+
+**Version the generator, not the generated.** Every printed part comes from a
+script in `cad/`: `make_a16.py` builds the tub, grips, main plate and bezel,
+`make_jig.py` the J2 assembly platform, `make_pod7.py` the TPOD7 trigger pod.
+`.gitignore` excludes `geometry/`, `*.stl` and `*.step`, because those are
+output and are rebuilt by running the script.
+
+**The `.3mf` and `.bgcode` files in `geometry/` are the exception, and they are
+not reproducible.** They carry plate layout, orientation, supports and the
+sliced result for the Core One — none of which exists in a CadQuery script.
+They are gitignored like the rest, so they live on disk only. Do not delete
+them when pruning STLs, and do not expect to regenerate them.
+
+Firmware and hardware share one repository on purpose: the pin map in
+`Controller_Config.h` and the hole positions in `cad/make_a16.py` have to agree,
+and splitting them is how they drift apart.
+
+**The car is a separate repository, `RC_Car_Brushless_Motor`, and its live
+branch is `esp-now`, not `main`.** `main` there is still the pre-ESP-NOW PS3
+version. The car sources live in its `RC_Vehicle_Brushless_Motor/` subfolder.
 
 ## Relationship to Flight Controller
 
@@ -60,20 +99,44 @@ receivers tell the packet types apart by length.
 ## Hardware
 
 MiniKit, 2.42" SSD1309 OLED (I2C), two Hall thumbsticks on dbenoy breakout
-boards, Adafruit bq25185 3.3 V buck charger (#6092), 1S LiPo, Twidec rocker.
+boards, ADS1115 converter, Adafruit bq25185 3.3 V buck charger (#6092),
+1S LiPo, SS12F15G5 slide switch.
+
+**Two controllers run this firmware.** The first reads its stick axes on the
+ESP32's own converter. The second reads them through an ADS1115 on the I2C bus
+and leaves GPIO 34–39 unconnected. One build serves both; see *Stick input*.
 
 **Gamepad pin map** (authoritative copy is `Controller_Config.h`):
 
 | Function | GPIO | Function | GPIO |
 |---|---|---|---|
-| Left stick Y / X | 36 / 39 | Switch A up / down | 26 / 13 |
-| Right stick Y / X | 34 / 35 | Switch B up / down | 27 / 14 |
+| Stick axes, ADS board | ADS1115 A0–A3 | Switch A up / down | 26 / 13 |
+| Stick axes, first board | 36 / 39 / 34 / 35 | Switch B up / down | 27 / 14 |
 | Stick clicks L / R | 4 / 16 | Index switches L / R | 17 / 18 |
 | Battery sense | 32 | MENU / OK | 19 / 23 |
 | Buzzer | 25 | I2C SDA / SCL | 21 / 22 |
 
-GPIO 33 is free. All five analog inputs are on ADC1 — ADC2 is unusable while
-the radio is on, so never move an analog input there.
+GPIO 33 is free, and so are 34, 35, 36 and 39 on the ADS controller. Both the
+OLED (0x3C) and the ADS1115 (0x48) sit on GPIO 21/22, so two wires land on each
+of those pins. Battery sense is the only analog input left on ADC1 — ADC2 is
+unusable while the radio is on, so never move an analog input there.
+
+## Stick input: two paths, chosen at boot
+
+`ads.begin(0x48)` runs in `setup()` after `Wire.begin()`:
+
+- **Found** → gain ONE (±4.096 V, 125 µV a count), 860 SPS, full travel about
+  0–26400 counts, key `cal16`, dead zone 400. One blocking conversion per axis,
+  roughly 1.2 ms, so about 5 ms inside each 20 ms transmit interval.
+- **Not found, never seen** → ESP32 ADC, 0–4095, key `cal`, dead zone 60.
+  Behaviour identical to before the converter existed.
+- **Seen before but missing now** → `stickFault`. Every axis reports its
+  calibrated centre and the splash reads `ADS1115 MISSING`. It deliberately
+  does *not* fall back to GPIO 34–39: those are soldered to nothing on that
+  board, and a floating input-only pin maps to full throttle.
+
+The `hasads` latch is one-way. Erasing NVS is the only way to make an ADS
+controller behave as a plain one again.
 
 ## NVS contract
 
@@ -81,30 +144,63 @@ Namespace `gamepad`, shared by the bench sketch and the main firmware:
 
 | Key | Type | Written by | Read by |
 |---|---|---|---|
-| `cal` | `StickCal[4]` bytes | `Controller_Bench` menu `s` | both |
+| `cal` | `StickCal[4]` bytes | `Controller_Bench` menu `s`, ESP32-path firmware | both |
+| `cal16` | `StickCal[4]` bytes | ADS-path firmware | firmware |
+| `hasads` | bool | firmware, first boot that finds the converter | firmware |
 | `vslope` / `voff` | float | `Controller_Bench` menu `b` | both |
 
 `StickCal` is `{min, mid, max, reverse}` per axis, in the order LY, LX, RY, RX.
 Change that struct and both sketches must change together.
 
+**The two calibration keys must stay separate.** A calibration stored in 12-bit
+ESP32 counts still passes `calIsValid` against the ADS thresholds, and would
+read as near-full travel at rest. `Controller_Bench` writes `cal`, so its stick
+calibration is only meaningful for the first controller.
+
+## Diagnostics, MENU → Diagnostics
+
+Stick test · Buttons & switches · I2C & converter · Display test · Buzzer test ·
+Battery · Controller MAC. They live in the firmware rather than a bench sketch
+so they are available on a finished controller.
+
+- **Buttons & switches: hold MENU to leave.** MENU and OK are two of the ten
+  inputs under test, so a tap has to register rather than exit.
+- **I2C & converter** is the one to reach for first on a new build: it lists
+  what answered on the bus, names the stick source the firmware chose, and
+  shows all four channels in volts.
+- Every screen except the main one transmits neutral, by construction
+  (`screen != SCR_MAIN`), so nothing in Diagnostics can move a car.
+
 ## Build and flash rules
 
-- **Never enable "Erase All Flash Before Sketch Upload".** It wipes NVS, which
-  means the stick calibration and the battery fit are gone and both have to be
-  redone on the bench.
+- **Libraries:** U8g2 and Adafruit ADS1X15, which pulls in Adafruit BusIO.
+- **Upload at 115200.** 921600 fails on the CH340 under recent macOS with
+  "No more data to read from the serial port". That wording means the port
+  died mid-handshake — a driver or cable problem, not the bootloader. Compare
+  with "No serial data received", which is the board not answering.
+- **Never enable "Erase All Flash Before Sketch Upload"** unless you mean it.
+  It wipes NVS: stick calibration, divider fit and the `hasads` latch.
 - **Switch the controller off before plugging in the MiniKit's USB.** Otherwise
   the charger's 3.3 V buck and the MiniKit's own regulator both drive the rail.
-- **The rocker's printed labels are inverted.** The controller-off position is
-  the one with *continuity* across the rocker terminals, not the one marked "O".
-  Check with a meter, never by the legend.
+- **Meter the slide switch, don't trust the legend.** Centre lug to the
+  charger's EN pad; whichever outer lug the knob selects at OFF goes to ground.
+  Which one that is depends on how the switch sits in the back wall.
+- **`.ino` files hoist prototypes.** The Arduino preprocessor inserts every
+  generated prototype immediately before the *first function definition in the
+  file*. Put a helper above the struct declarations and every prototype moves
+  up with it, and anything taking a `FoundCar*` or similar stops compiling.
+  Keep new functions below the type declarations.
 
 ## Known hardware behaviour — not bugs
 
-- **The Hall sticks rail at roughly half their mechanical travel.** Output hits
-  0 V and VCC well before the mechanical stop. There is no datasheet for these
-  sticks anywhere; the breakout's own designer couldn't find one. Decided to
-  live with it. A printed travel restrictor is the fix if it ever matters, and
-  calibration must be re-run after fitting one.
+- **Corrected: the sticks do not rail.** This file used to say the Hall sticks
+  hit 0 V and VCC at about half their mechanical travel and that we had decided
+  to live with it. That was wrong. A voltage sweep showed the sensors change
+  monotonically all the way to both endpoints — the ESP32's converter was
+  clipping, not the sticks. Espressif's suggested input range at 11/12 dB is
+  150–2450 mV, not 0–3.3 V; at a 3.2 V supply with a 1700 mV centre the
+  positive direction went flat at about 47 % of travel and the negative at
+  about 79 %. The ADS1115 is the fix, and no travel restrictor is needed.
 - **All four axes calibrate as reversed or two-and-two** depending on how the
   breakouts are mounted. The boards are symmetric and the silkscreen marks V up
   and H *left*. The `reverse` flag handles it; don't rewire.
@@ -112,11 +208,24 @@ Change that struct and both sketches must change together.
   like the HW-504 order it replaced.
 - **Divider fit as measured:** `pack = 0.001985 * mV + 0.0345`, against a
   nominal 0.002 and 0. Under 10 mV of difference across 3.2–4.2 V.
+- **`WiFi.macAddress()` returns all zeros on Arduino-ESP32 core 3.x** unless
+  the interface has actually been started; `WiFi.mode(WIFI_STA)` is not enough.
+  `controllerMac()` reads it from eFuse with `esp_read_mac(m, ESP_MAC_WIFI_STA)`
+  instead, which cannot return zeros and does not disturb the radio state
+  ESP-NOW depends on. This worked under core 1.x and broke silently on update,
+  with no compile error and no runtime complaint.
+- **The charger overhangs the battery bay by 18.5 mm**, in the tub as well as
+  on the jig. It is carried only by its two M2 posts at plan y 4.8 and a ledge
+  on the bay's far wall at plan y 11.8–13.0; the battery tops out at Z 12.5 and
+  the board sits at 13.2, so nothing touches it. Fine in service, but prop the
+  free end before soldering to its pads.
 
 ## Pin Safety Rules
 
-**Safe ADC pins (input-only, use for joysticks):**
-- GPIO 34, 35, 36, 39
+**Input-only ADC pins:**
+- GPIO 34, 35, 36, 39 — free on the ADS controller, stick axes on the first.
+  Input-only with no internal pull-ups, so they suit another analog input,
+  never a switch.
 
 **Safe GPIO pins (use for switches/buttons):**
 - GPIO 4, 16, 26, 27 (have internal pullups)
@@ -129,13 +238,27 @@ Change that struct and both sketches must change together.
 
 | File | Purpose |
 |------|---------|
-| `ESPNOW_Gamepad_Controller/` | Gamepad firmware for the cars |
-| `Controller_Bench/` | Bench calibration tool, serial menu at 115200 |
-| `NEW_FPV_Transmitter_Code_ESP32_ESPNOW/` | Standard spring-return transmitter |
-| `Transmitter_ESP32_No_Spring_Joy/` | No-spring throttle transmitter |
+| `ESPNOW_Gamepad_Controller.ino` | Gamepad firmware, both controllers |
+| `Controller_Config.h` | Authoritative pin map and both constant sets (`ESP_*`, `ADS_*`) |
+| `Controller_Bench/` | Divider calibration (`vslope`/`voff`). Its stick calibration writes `cal`, so it is valid only for the first controller; most of the rest is now in the firmware's Diagnostics menu |
+| `cad/make_a16.py` | The tub, grips, main plate and screen bezel. Holds the constants every other script reads |
+| `cad/make_jig.py` | J2 assembly platform: the A16 tub without walls, boards on locating pins. Generated from `make_a16.py`'s own constants, so every seat matches the tub by construction |
+| `cad/make_pod7.py` | TPOD7 trigger pod: wider spine, wire retaining clips |
+| `docs/wiring-chart.md` | Wire-by-wire chart, MiniKit landings and cut list, with `docs/diagrams/*.svg` |
+| `docs/wiring-chart.html` | The same chart as the rendered page — the reliable view if the SVGs look unstyled |
+| `docs/state-of-play.md` | Where the build had got to |
 | [README.md](README.md) | Hardware setup and usage guide |
-| [DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md) | Session history and decisions |
 
-The wiring chart, firmware description and checkout list live as artifacts on
-claude.ai; the design plan and parts sheet are Google Docs. Ask for the links
-rather than guessing at them.
+The SVGs in `docs/diagrams/` are class-driven with the page's stylesheet
+embedded in each file. Browsers and editor previews render them correctly; a
+command-line converter that ignores CSS will draw them unstyled, and so may
+GitHub if its sanitiser strips the `<style>` block. The `.html` is the fallback.
+
+**Build on the jig, cut to the cut list.** The platform reproduces positions,
+not routing. A wire trimmed to the neat path across an open board comes up
+short in a tub that has walls to climb.
+
+The firmware description and checkout list live as artifacts on claude.ai; the
+design plan and parts sheet are Google Docs. Ask for the links rather than
+guessing at them. The wiring chart is also an artifact, but `docs/` holds a
+current copy, so read that first.
