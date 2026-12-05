@@ -1,25 +1,40 @@
-# ESP-NOW Gamepad Controller (MiniKit breadboard version)
+# ESP-NOW Gamepad Controller
 
 Handheld controller for the ESP32 RC cars, using ESP-NOW. It sends the same 7-byte
 packet as the MultiWii drone transmitters, so the drone can be added later as a
 second profile. This version drives **cars only**.
 
+Firmware and the hardware it runs in live together here: the pin map in
+`Controller_Config.h` and the hole positions in `cad/make_a16.py` have to agree.
+
 ## Files
 
-| File | Purpose |
+The repository root **is** the Arduino sketch folder — open this folder in the IDE.
+
+| Path | Purpose |
 |------|---------|
 | `ESPNOW_Gamepad_Controller.ino` | Main sketch |
 | `Controller_Config.h` | Pins, display type, battery divider, car-list settings |
 | `ESPNOW_Packets.h` | Packet format; identical copy in the car sketch |
+| `Controller_Bench/` | Separate sketch for the battery-divider calibration. Stick calibration and the hardware checks now live in the firmware's own Diagnostics menu |
+| `cad/` | CadQuery sources for every printed part: `make_a16.py` (tub, grips, main plate, bezel), `make_jig.py` (J2 assembly platform), `make_pod7.py` (TPOD7 trigger pod) |
+| `docs/` | `wiring-chart.md` and `.html` with `diagrams/*.svg`, plus the project notes |
+| `geometry/` | Generated STLs and the Prusa `.3mf` / `.bgcode` files. Not in git |
+
+`geometry/` is gitignored because STLs are output — rerun the script in `cad/` to
+rebuild any part. **The `.3mf` and `.bgcode` files are the exception: they hold plate
+layout, orientation, supports and the sliced result, none of which is in a CadQuery
+script, so they cannot be regenerated.** Don't delete them when clearing out STLs.
 
 Libraries (Arduino Library Manager): **U8g2** and **Adafruit ADS1X15**, which pulls in
-Adafruit BusIO. Board: ESP32 Dev Module, core 3.0.7 or newer.
+Adafruit BusIO. Board: ESP32 Dev Module, core 3.0.7 or newer. **Upload at 115200** —
+921600 fails on the CH340 under recent macOS.
 
 ## Two controllers, one build
 
 The first controller reads its sticks on the ESP32's own converter. The second reads
 them through an ADS1115 on the I2C bus, because Espressif's suggested input range at
-11 dB attenuation is 150 to 2450 mV rather than 0 to 3.3 V, and roughly half of one
+11/12 dB attenuation is 150 to 2450 mV rather than 0 to 3.3 V, and roughly half of one
 direction of stick travel read flat as a result.
 
 You do not choose between them, and there is nothing to edit before uploading. At
