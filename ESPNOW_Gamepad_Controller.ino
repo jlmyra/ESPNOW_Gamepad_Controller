@@ -27,6 +27,7 @@
 #include <WiFi.h>
 #include <Wire.h>
 #include <Adafruit_ADS1X15.h>
+#include <esp_mac.h>
 #include <Preferences.h>
 #include <U8g2lib.h>
 #include "ESPNOW_Packets.h"
@@ -82,6 +83,8 @@ int         defaultCalMin = ESP_DEFAULT_CAL_MIN;
 int         defaultCalMid = ESP_DEFAULT_CAL_MID;
 int         defaultCalMax = ESP_DEFAULT_CAL_MAX;
 int         calRawMax     = 4095;    // Largest reading this converter can return
+
+
 const char *calKey        = "cal";
 
 // Everything read from the hardware each cycle
@@ -648,6 +651,21 @@ void finishCalibration() {
 // Diagnostics
 // ---------------------------------------------------------------------------
 
+// Arduino-ESP32 core 3.x will not report the MAC until the WiFi interface has
+// actually been started - WiFi.mode(WIFI_STA) alone is not enough, and
+// WiFi.macAddress() then returns 00:00:00:00:00:00. Reading it out of eFuse
+// always works, and unlike WiFi.STA.begin() it starts no connection machinery
+// that this ESP-NOW-only sketch would have to work around.
+String controllerMac() {
+  uint8_t m[6];
+  esp_read_mac(m, ESP_MAC_WIFI_STA);
+  char s[18];
+  snprintf(s, sizeof(s), "%02X:%02X:%02X:%02X:%02X:%02X",
+           m[0], m[1], m[2], m[3], m[4], m[5]);
+  return String(s);
+}
+
+
 void i2cScan() {
   i2cCount = 0;
   for (uint8_t addr = 1; addr < 127 && i2cCount < 8; addr++) {
@@ -1007,7 +1025,7 @@ void drawScreen() {
       break;
 
     case SCR_MAC: {
-      String mac = WiFi.macAddress();
+      String mac = controllerMac();
       snprintf(c, sizeof(c), "%s", mac.c_str());
       snprintf(d, sizeof(d), "Sends to: %s", targetValid ? targetName : "-");
       drawText("Controller", "This controller's", "address:", c, d);
@@ -1232,7 +1250,7 @@ void setup() {
 
   WiFi.mode(WIFI_STA);
   Serial.print("Controller MAC: ");
-  Serial.println(WiFi.macAddress());
+  Serial.println(controllerMac());
 
   if (esp_now_init() != ESP_OK) {
     Serial.println("ERROR: ESP-NOW init failed");
