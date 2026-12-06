@@ -180,6 +180,24 @@ so they are available on a finished controller.
   with "No serial data received", which is the board not answering.
 - **Never enable "Erase All Flash Before Sketch Upload"** unless you mean it.
   It wipes NVS: stick calibration, divider fit and the `hasads` latch.
+- **Keep the same board and partition scheme across both sketches.** The build
+  swaps between `Controller_Bench` and the firmware — the bench is the only one
+  that writes `vslope`/`voff`, so a divider calibration means flashing it, then
+  flashing back. NVS lives in its own partition, and if the two compiles use
+  different partition schemes that partition lands at a different offset and
+  every stored key reads as absent. Same failure as an erase, with nothing on
+  screen to say so.
+- **The divider fit is made before installation**, at build order step 1: build
+  R1, R2 and the 0.1 µF on the header, flash the bench, sweep, flash the
+  firmware back, then start the build. Two reasons. The sweep wants supply
+  leads, meter leads and USB at once with a hand free to type. And in service
+  R1 hangs off the charger's BAT pad, so USB — which the serial monitor needs —
+  has the charger driving the node being measured.
+- **Drive the top of the divider, never the pin.** This is the accuracy rule as
+  well as the safety one: feeding the tap directly bypasses R1, so the fit
+  encodes nothing about the real divider and comes out near half the right
+  slope. Expect a slope around 0.002; controller #1 measured
+  `pack = 0.001985 × mV + 0.0345`.
 - **Switch the controller off before plugging in the MiniKit's USB.** Otherwise
   the charger's 3.3 V buck and the MiniKit's own regulator both drive the rail.
 - **Meter the slide switch, don't trust the legend.** Centre lug to the

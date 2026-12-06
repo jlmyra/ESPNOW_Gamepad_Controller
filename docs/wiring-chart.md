@@ -145,12 +145,20 @@ It costs nothing electrically because the only meaningful current in the build i
 
 Each step puts in parts that would be unreachable, or would trap a wire, if left until later.
 
-1.  **Flash the MiniKit before anything is soldered to it**  
-    Bare board on the bench, USB straight into it. Two reasons. A board that will not take firmware is far cheaper to find out about now than after forty wires are on it. And from here on every step below can be checked on the spot from MENU → Diagnostics, rather than saving one moment of truth for the end. Load the sketch, confirm the splash, set it aside.
+1.  **Flash and calibrate the MiniKit before anything is soldered to it**  
+    Bare board on the bench, USB straight into it. A board that will not take firmware is far cheaper to find out about now than after forty wires are on it, and from here on every step below can be checked on the spot from MENU → Diagnostics rather than saving one moment of truth for the end.  
+      
+    Build the battery divider now as well, while meter and supply leads can still reach it. R2 and the 0.1 µF across GPIO 32 to the GND pin three positions away in the same column; R1 soldered to the GPIO 32 pin with its far end left as a flying lead, which goes to the charger's BAT pad much later at step 8. Then flash `Controller_Bench`, run its **b** sweep with the supply driving R1's flying lead, send `f` to fit and save, and reflash `ESPNOW_Gamepad_Controller`. Confirm the splash, and set it aside.  
+      
+    Doing the sweep here rather than in the tub is deliberate. It needs supply leads, meter leads and USB connected at once with a hand free to type, which is miserable around a populated tub; and in service R1 hangs off the charger's BAT pad, so with USB plugged in the charger is driving the very node you are trying to measure.  
+      
+    Two things silently throw the fit away. **"Erase All Flash Before Sketch Upload" must stay off** for the reflash. And both sketches must be built with the same board selection and **the same partition scheme**, or the NVS partition lands at a different offset and the stored keys are gone. Full procedure below.
 2.  **Back-wall parts first**  
     Slide switch, both toggles and the piezo. They are the only parts you cannot reach once the charger and MiniKit are in. Push the slide switch through from outside and secure it with its nuts, seat the toggles, press the piezo into its cradle with the leads pointing back into the tub. While the switch is still loose, meter which outer lug the knob selects at OFF: that is the one that goes to ground.
 3.  **Pre-wire on the bench**  
-    Solder the full cut length to every component before it goes in. The stick breakouts have 4 mm of clearance underneath once mounted — you will not be soldering JP1 in place.
+    Solder the full cut length to every component before it goes in. The stick breakouts have 4 mm of clearance underneath once mounted — you will not be soldering JP1 in place.  
+      
+    If you are binding wires into looms, **thread the sleeves on before the second end is soldered**: a 5 mm collar will not go onto a bundle that is captive at both ends. Short lengths of heat-shrink used *unshrunk* make good collars — 2 mm bore passes four 30 AWG wires, 1.5 mm a pair. Left unshrunk they still let a bundle flatten into a narrow channel, where a shrunk collar locks a round cross-section that will not. Thread on one or two more than you think you need. Do any actual shrinking on the J2 platform, never in the tub: PLA softens around 60 °C and a heat gun runs far above that.
 4.  **Make up the strip**  
     A 10 × 4 hole scrap of perfboard, about 25 × 10 mm, for the left wing. One row of pads bridged for 3.3 V, another for ground. It sits flat in the corner with 19.6 mm of headroom, so stand-offs or a dab of VHB is enough. There is no right-hand strip since A16: the ADS1115 has that space, and the right-hand loads run back across to this one.
 5.  **Battery, then charger**  
@@ -162,7 +170,7 @@ Each step puts in parts that would be unreachable, or would trap a wire, if left
 8.  **Divider on the header**  
     R2 and the 0.1 µF across GPIO 32 to the GND pin three positions away in the same column, R1 from the GPIO 32 pin out to a short wire to the charger BAT pad. Check the tap reads about half the battery voltage before the MiniKit is powered.
 9.  **MiniKit last of the boards**  
-    Its left pin row sits against the battery bay wall with 0.3 mm of gap, so those wires drop in over the top of the wall. Land them before the board is screwed down, and do the right pin row before the right stick board blocks the slot.
+    Its left pin row sits against the battery bay wall with 0.3 mm of gap, so those wires drop in over the top of the wall. Land them before the board is screwed down, and do the right pin row before the right stick board blocks the slot. That wall is a printed edge and its layer lines are mildly abrasive, so a longer sleeve, 10 to 15 mm, where the loom crosses it does bundling and abrasion protection in one.
 10. **ADS1115 in the right wing**  
     Two M2 screws into the posts at x 112.07 and 134.93, hole line at plan y 52. Solder its wires before mounting: the board cantilevers off one edge and the third pad only steadies it. Bridge ADDR to its own GND pad for address 0x48. Its supply pair runs back to the single strip in the left wing, as does everything else on this side of the tub.
 11. **Stick boards, buttons and pod**  
@@ -170,13 +178,15 @@ Each step puts in parts that would be unreachable, or would trap a wire, if left
 12. **Domes go on AFTER the plate**  
     From A13 the stick holes are 23.5 mm and the domes are 26. The plate will not pass a fitted dome. Boards down, plate on over the bare shafts, then press the four domes on. Pull them again before lifting the plate for service.
 13. **Screen on the bezel**  
-    Four wires long enough to lift the bezel clear and set it aside with the screen still attached. Stranded, not solid — these flex every time you open it.
+    Four wires long enough to lift the bezel clear and set it aside with the screen still attached. Stranded, not solid — these flex every time you open it.  
+      
+    They do not stay together: the supply pair runs channel R to the left strip, 125 mm, while SDA and SCL take channel C to the MiniKit, 60 mm. Bind the four only as far as the paths coincide, then carry on as two pairs. **Do not twist SDA against SCL.** They are two single-ended signals that both return through ground, so twisting them shrinks no loop and does nothing but maximise coupling between the fastest aggressor on the bus and the line least able to resist it — open-drain, held high by a passive pull-up. A loose bundle that includes the ground wire is the right arrangement. At 60 mm none of this is load-bearing, but the habit is.
 14. **Check before closing**  
     Continuity from the strip's ground rail back to the charger G pad, 3.3 V at both JP1s and the screen, divider tap sane, and the slide switch actually killing the rail.
 
 ## First power-up
 
-Do this with the case still open. Several of these are awkward or impossible once the plate is on, and the order is chosen so each step is safe to attempt only after the one before it passed. The firmware is already on the MiniKit by now, loaded bare before any wiring, so from the screen onwards every check has a page under MENU → Diagnostics behind it.
+Do this with the case still open. Several of these are awkward or impossible once the plate is on, and the order is chosen so each step is safe to attempt only after the one before it passed. The firmware is already on the MiniKit by now, loaded bare before any wiring along with the divider fit, so from the screen onwards every check has a page under MENU → Diagnostics behind it.
 
 1.  **Before power**  
     Meter across the 3.3 V rail and ground: it must not be a short. Then check the battery's red and black against the + and - marks beside the 6092's JST socket, before the plug goes anywhere near it.
@@ -188,8 +198,8 @@ Do this with the case still open. Several of these are awkward or impossible onc
     Unplug USB. The controller should run on the battery with the switch on. Plug USB back in and confirm it charges while running.
 5.  **Screen**  
     The splash should appear within a second of power-up, and it names the stick source the firmware found. Nothing at all is usually the screen's 3.3 V pair, or SDA and SCL swapped; a garbled or shifted image is the SSD1309 wanting `SSD1309_ALT_INIT` uncommented. Diagnostics → Display test walks a filled field, a checkerboard and a frame across it to find dead rows. Everything below this point is read off this screen, so it has to work first.
-6.  **Divider calibration**  
-    Meter the pack at the JST, read the pin on Diagnostics → Battery, and work out the factor that turns one into the other. Do it at two pack voltages, not one. Expected tap: 2.10 V at 4.2, 1.75 V at 3.5, 1.65 V at 3.3. Full procedure below.
+6.  **Divider reading**  
+    A check now, not a procedure — the fit was made at step 1 of the build order, before installation. Diagnostics → Battery should show a `cal` line carrying your stored slope and offset rather than falling back to the nominal 2.000 ratio, and the pack voltage it reports should agree with a meter at the JST. Expected tap: 2.10 V at 4.2, 1.75 V at 3.5, 1.65 V at 3.3. No `cal` line means the reflash wiped NVS; a reading out by roughly half means R1 has come adrift. Full procedure below.
 7.  **Converter before sticks**  
     Diagnostics → I2C & converter. It should list 3C and 48 and read `src: ADS1115`. A missing 48 is SDA, SCL, the supply pair or the ADDR bridge, and says nothing about the sticks — fix it before reading anything further. Until the converter answers once, the firmware believes it is on the first controller and reads GPIO 34–39, which are soldered to nothing here, so do not connect to a car before this passes.
 8.  **Stick supply and sweep**  
@@ -213,7 +223,9 @@ You are correcting two unrelated errors with one number. The divider's real rati
 4.  Run the pack down to about 3.4 V, or drop the supply, and repeat for V<sub>lo</sub> and A<sub>lo</sub>.
 5.  Work out k = V<sub>hi</sub> ÷ (A<sub>hi</sub>/1000), then the same at the low point. If the two agree within about 1 %, average them and use pack = k × mV/1000.
 6.  If they disagree by more, fit a line instead: slope = (V<sub>hi</sub> − V<sub>lo</sub>) ÷ (A<sub>hi</sub> − A<sub>lo</sub>), offset = V<sub>hi</sub> − slope × A<sub>hi</sub>.
-7.  Store whichever you used in NVS, alongside the stick calibration.
+7.  Store it with `Controller_Bench`, the only sketch that writes `vslope` and `voff`. Its **b** sweep fits over every point you enter rather than just two, prints the per-point error so a bad reading stands out, and saves on `f`. The gamepad firmware reads those keys and applies them but deliberately cannot write them, because two buttons and a stick make a poor keyboard for typing meter readings. Run **p** afterwards and write the two numbers down, so a wiped NVS is obvious later.  
+      
+    Expect a slope near 0.002: controller \#1 measured `pack = 0.001985 × mV + 0.0345`. **A slope near 0.001 means the supply was driving the tap instead of R1's far end** — that bypasses half the divider and still produces a clean-looking fit, which is why it is worth checking the number rather than just the error column.
 
 **In firmware.** Use `analogReadMilliVolts()` rather than raw `analogRead()` scaled by 4095/3.3: it applies the factory calibration burned into the chip's eFuses and starts far closer to correct. Set the pin to the 11 dB range first (`ADC_11db` in the Arduino core; newer cores spell the same thing `ADC_ATTEN_DB_12`). Average 32 to 64 samples, because a single read carries several counts of noise. Allow about 25 ms after power-up before the first reading means anything: the divider's 50 kΩ source impedance against the 0.1 µF at the pin is a 5 ms time constant.
 
