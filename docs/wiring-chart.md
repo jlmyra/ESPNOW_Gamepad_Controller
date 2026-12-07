@@ -180,9 +180,9 @@ Each step puts in parts that would be unreachable, or would trap a wire, if left
 13. **Screen on the bezel**  
     Four wires long enough to lift the bezel clear and set it aside with the screen still attached. Stranded, not solid — these flex every time you open it.  
       
-    They do not stay together: the supply pair runs channel R to the left strip, 125 mm, while SDA and SCL take channel C to the MiniKit, 60 mm. Bind the four only as far as the paths coincide, then carry on as two pairs. **Do not twist SDA against SCL.** They are two single-ended signals that both return through ground, so twisting them shrinks no loop and does nothing but maximise coupling between the fastest aggressor on the bus and the line least able to resist it — open-drain, held high by a passive pull-up. A loose bundle that includes the ground wire is the right arrangement. At 60 mm none of this is load-bearing, but the habit is.
+    Three of the four travel together: GND, SDA and SCL all take channel C to the MiniKit, 60 mm, and only VCC runs channel R to the left strip, 125 mm. Grounding the screen at the MiniKit rather than the strip is deliberate — it is the shorter run, it keeps the display's return off the shared rail, and it puts the I2C pair alongside its own ground for the whole length, which is the arrangement worth having. Bind those three as one bundle and let VCC go its own way. **Do not twist SDA against SCL.** They are two single-ended signals that both return through ground, so twisting them shrinks no loop and does nothing but maximise coupling between the fastest aggressor on the bus and the line least able to resist it — open-drain, held high by a passive pull-up. A loose bundle that includes the ground wire is the right arrangement. At 60 mm none of this is load-bearing, but the habit is.
 14. **Check before closing**  
-    Continuity from the strip's ground rail back to the charger G pad, 3.3 V at both JP1s and the screen, divider tap sane, and the slide switch actually killing the rail.
+    Resistance, not continuity, from the strip's ground rail back to the charger G pad and from its 3.3 V rail back to the 3V pad — see step 2 of first power-up for why the beeper is not enough. Walk both rows of the strip pad to pad while you are there, since each row is bridged separately and the second one is where a gap hides. Then 3.3 V at both JP1s and the screen, divider tap sane, and the slide switch actually killing the rail.
 
 ## First power-up
 
@@ -191,7 +191,9 @@ Do this with the case still open. Several of these are awkward or impossible onc
 1.  **Before power**  
     Meter across the 3.3 V rail and ground: it must not be a short. Then check the battery's red and black against the + and - marks beside the 6092's JST socket, before the plug goes anywhere near it.
 2.  **USB only, no battery**  
-    3.3 V at the charger's 3V pad, and the same at the left strip. The strip reading nothing means its trunk pair, not the charger.
+    3.3 V at the charger's 3V pad, and the same at the left strip. The strip reading nothing means its trunk pair, not the charger.  
+      
+    **Measure the strip's rails in ohms and read the number, rather than trusting a continuity beeper or your eyes.** A cold joint on the trunk pair can look perfectly soldered and still measure 100 to 130 kΩ — not an open, so it does not present as an obvious fault, but nowhere near able to carry a rail. Downstream it looks like this: the charger pad reads a healthy 3.3 V, the strip's own two rails sit less than a volt apart, and anything powered from the strip is dead while anything grounded elsewhere looks fine. On this bus an unpowered device also drags SDA and SCL to about 0.64 V below the rail, because the pull-ups feed backwards through its ESD clamps — idle lines at 2.66 V instead of 3.3 are that fingerprint. Expect well under an ohm end to end; remelt anything that is not.
 3.  **Slide switch**  
     With USB still in, the switch should take the strip to 0 V and back. The charge LED stays on either way, because the switch only pulls EN.
 4.  **Battery in**  
@@ -267,7 +269,7 @@ One standing rule once it works: switch the controller off before plugging into 
 | R stick SEL | Right breakout JP1 | C | GPIO 16 · left pin row | 83 | 110 |
 | **Screen** |  |  |  |  |  |
 | OLED VCC | Screen header | R | Left strip | 125 | 160 |
-| OLED GND | Screen header | R | Left strip | 125 | 160 |
+| OLED GND | Screen header | C | MiniKit spare GND pin | 60 | 100 |
 | **ADS1115 converter** |  |  |  |  |  |
 | ADS SDA | ADS1115 SDA pad | D | GPIO 21, alongside the OLED wire | 60 | 85 |
 | ADS SCL | ADS1115 SCL pad | D | GPIO 22, alongside the OLED wire | 60 | 85 |

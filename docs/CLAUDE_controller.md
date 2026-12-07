@@ -238,6 +238,19 @@ so they are available on a finished controller.
   the board sits at 13.2, so nothing touches it. Fine in service, but prop the
   free end before soldering to its pads.
 
+- **A cold joint can read 100 kΩ, look soldered, and still kill a rail.** On
+  controller #2 the feed from the charger to the distribution strip measured
+  100–126 kΩ back to other ground points. Not an open, so it did not present as
+  a clear fault, and it looked properly soldered; remelting it fixed everything.
+  The signature, in the order you meet it: the display is black; the charger
+  pad reads a healthy 3.3 V but the strip's own two rails sit under a volt
+  apart; everything powered from the strip is dead while anything grounded
+  elsewhere looks fine; and SDA and SCL idle near 2.66 V instead of 3.3. That
+  last one is the giveaway — 0.64 V is a diode drop, and it means an unpowered
+  device on the bus is being fed backwards through its ESD clamps and holding
+  both lines one drop below the rail. Measure rails in ohms and read the
+  number. A continuity beeper tells you nothing at 100 kΩ.
+
 ## Pin Safety Rules
 
 **Input-only ADC pins:**
