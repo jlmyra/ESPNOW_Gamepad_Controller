@@ -61,7 +61,7 @@ and a floating input-only pin can map to full throttle.
 | Switch A up / down | 26 / 13 | On-off-on switch, centre pin to GND |
 | Switch B up / down | 27 / 14 | On-off-on switch, centre pin to GND |
 | Stick click L / R | 4 / 16 | |
-| Shoulder L / R | 17 / 18 | Left shoulder = turbo |
+| Index switch L / R | 17 / 18 | D2F-01L in the trigger pod, COM to GND. Left one is turbo on the car |
 | Top button 1 / 2 | 19 / 23 | MENU-BACK / OK |
 | Buzzer | 25 | CPT-1207-5LTH-T piezo, other pin to GND (active buzzer selectable in config) |
 | OLED SDA / SCL | 21 / 22 | 2.42" SSD1309, VDD to 3.3 V (SH1106/SSD1306 selectable in config) |

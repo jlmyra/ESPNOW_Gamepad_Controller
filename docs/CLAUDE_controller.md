@@ -259,7 +259,14 @@ so they are available on a finished controller.
   never a switch.
 
 **Safe GPIO pins (use for switches/buttons):**
-- GPIO 4, 16, 26, 27 (have internal pullups)
+- GPIO 4, 13, 14, 16, 17, 18, 19, 23, 26, 27 — ordinary bidirectional pins with
+  internal pull-ups. This build uses 4 and 16 for the stick clicks, 17 and 18
+  for the index switches, 19 and 23 for MENU and OK, and 26, 13, 27, 14 for the
+  two toggles. An earlier version of this list named only 4, 16, 26 and 27,
+  which read as though the rest were doubtful. They are not.
+- **GPIO 16 and 17 are the PSRAM pins on ESP32-WROVER modules.** The MiniKit is
+  WROOM-based, so they are free here — but a board swap to a WROVER would take
+  the left stick click and the left index switch with it.
 
 **Avoid these pins:**
 - GPIO 0, 2, 5, 12, 15 - Strapping pins

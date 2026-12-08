@@ -1037,8 +1037,10 @@ void drawScreen() {
       break;
 
     case SCR_DIAG_BUTTONS: {
+      // IDX-L/R are the trigger-pod index switches. The chart and the bench
+      // both call them "index", so the screen does too.
       static const char *BTN_LABEL[10] = {"A-UP", "A-DN", "B-UP", "B-DN", "CLK-L",
-                                          "CLK-R", "SH-L", "SH-R", "MENU", "OK"};
+                                          "CLK-R", "IDX-L", "IDX-R", "MENU", "OK"};
       const bool pressedNow[10] = {in.swAUp, in.swADown, in.swBUp, in.swBDown,
                                    in.clickL, in.clickR, in.shoulderL, in.shoulderR,
                                    in.top1, in.top2};
