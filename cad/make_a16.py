@@ -1,4 +1,13 @@
-"""A15: A14 with the slide-switch mounting simplified and a wire access hole.
+"""A17: A16 with the ADS1115 support pad pulled 5 mm toward the back wall.
+  - The pad was at ADS_HOLE_Y + 13.0, directly under the breakout's header
+    edge, where it fouled the wires soldered into the header on the first
+    A16 build.  Now +8.0: still under the board, still resisting the push
+    when jumpers go on, but with clear air beneath the header.
+  - Nothing else moves.  ADS_HOLE_Y stays 52.0, so the board, its two M2
+    posts, the 22.86 hole spacing and the jig's locating pins are all
+    unchanged, and an A16 tub and an A17 tub take the same board.
+
+A15: A14 with the slide-switch mounting simplified and a wire access hole.
   - Slide switch mounting pad removed.  The bracket now lies flat against the
     inner face of a plain 2.0 mm wall, held by two M2 screws from outside into
     M2 nuts behind.  Knob still stands 3.0 mm proud.  The pad threaded fine but
@@ -499,8 +508,16 @@ for (mx, my, ztop_) in POD_MOUNT:
     tub = tub.cut(cyl(mx, my, 2.6, -1, ztop_ - 0.8 if ztop_ > 7 else ztop_ + 1))
 # A16: ADS1115 breakout in the right wing.  Adafruit fab print: 27.94 x 17.27,
 # two holes 22.86 apart, 2.54 in from the sides, 2.79 down from the hole edge.
-# Both holes sit on one edge, so the board cantilevers - hence the third pad
-# under the header edge, which takes the push when jumpers go on.
+# Both holes sit on one edge, so the board cantilevers - hence the third pad,
+# which takes the push when jumpers go on.
+#
+# A17: that pad was at ADS_HOLE_Y + 13.0, directly under the header edge, and
+# it fouled the wires soldered into the header on the first A16 build.  Pulled
+# in to +8.0, so it still sits under the board (which spans plan y 49.2-66.5)
+# and still resists the push, but with 5 mm of clear air under the header.
+# Less leverage against the cantilever than before - that is the trade.
+# The board itself does NOT move: ADS_HOLE_Y stays at 52.0, so the two M2
+# posts, the hole spacing and the jig's locating pins are all unchanged.
 ADS_X, ADS_HOLE_Y, ADS_POST_Z, ADS_HOLE_DX = 123.5, 52.0, 8.0, 22.86
 for _dx in (-ADS_HOLE_DX / 2, ADS_HOLE_DX / 2):
     _pst = feat(cyl(ADS_X + _dx, ADS_HOLE_Y, 5.0, W - 0.5, ADS_POST_Z))
@@ -509,7 +526,7 @@ for _dx in (-ADS_HOLE_DX / 2, ADS_HOLE_DX / 2):
         continue
     tub = tub.union(_pst)
     tub = tub.cut(cyl(ADS_X + _dx, ADS_HOLE_Y, 1.7, W, ADS_POST_Z + 0.5))   # open top, blind at the floor
-_pad = feat(cyl(ADS_X, ADS_HOLE_Y + 13.0, 6.0, W - 0.5, ADS_POST_Z))
+_pad = feat(cyl(ADS_X, ADS_HOLE_Y + 8.0, 6.0, W - 0.5, ADS_POST_Z))
 if len(_pad.solids().vals()):
     tub = tub.union(_pad)
 else:

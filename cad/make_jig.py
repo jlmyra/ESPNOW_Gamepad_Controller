@@ -218,5 +218,5 @@ def export_stl(shape, path):
 
 
 if __name__ == "__main__":
-    cq.exporters.export(jig, f"{OUT}/J2_assembly_platform.step")
-    print("exported, watertight", export_stl(jig, f"{OUT}/J2_assembly_platform.stl"))
+    cq.exporters.export(jig, f"{OUT}/J3_assembly_platform.step")
+    print("exported, watertight", export_stl(jig, f"{OUT}/J3_assembly_platform.stl"))
