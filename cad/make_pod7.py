@@ -1,4 +1,4 @@
-"""Trigger pod v7 (v6 + wider spine, wire retaining clips).
+"""Trigger pod v8 (v7 + a connector pocket so the pod can be unplugged).
 
 v7: SPINE 8 -> 14, so the flat between the triggers grows 6 mm and the bays
 move 3 mm outboard each (separation 24 -> 30).  BP_X0 and BASE_X1 were defined
@@ -168,6 +168,28 @@ pod = pod.cut(holes_L[-1]).cut(mirror(holes_L[-1]))
 
 pod = pod.cut(bx(CX - 2.6, CX + 2.6, 74.2, 79.5, -6.0, 1))
 
+# ── v8: connector pocket ────────────────────────────────────────────────────
+# Soldered in, the pod is not serviceable: the wires cannot be freed without
+# unsoldering them in the tub.  A JST housing will not pass the 5 mm floor
+# hole in either direction - but it does not have to.  Put the mated pair in
+# the POD and nothing crosses the floor when you unplug: the tub half stays as
+# a pigtail through the hole, the pod half stays here, and the pod lifts away
+# once its four M3 are out.  Only bare crimped terminals ever go through the
+# hole, once, at first build, and they are about 1.5 mm across.
+#
+# This extends the existing wire notch forward so a 3-pin ZH (roughly 7.0 x
+# 4.0 x 3.6) lies across the spine, wires facing the back where WIRE2 drops
+# into the pocket.  Three conductors rather than four: the two switch grounds
+# tie together in the pod, which is free electrically - each switch passes
+# about 70 uA through the ESP32's pull-up - and halves the ground joints,
+# which have been this build's recurring failure.
+#
+# No retaining bridge, unlike the wire channels.  The tub floor closes the
+# pocket when the pod is bolted up, so the connector cannot escape; 0.9 mm of
+# headroom above it means it is held, not clamped.
+CONN_POCKET = (65.5, 74.5, 68.7, 74.2, -4.5)   # x0, x1, y0, y1, z0
+pod = pod.cut(bx(*CONN_POCKET, 1))
+
 # ── v7: wire retaining clips ────────────────────────────────────────────────
 # The wire channels were open all the way to the top face, so the wires lifted
 # out while the loom was pulled up into the tub.  Short bridges 1.2 mm thick
@@ -271,10 +293,10 @@ if __name__ == "__main__" and not os.environ.get("POD_NO_EXPORT"):
     os.makedirs(OUT, exist_ok=True)
     print(f"DEPTH={DEPTH}  stop at {TRAVEL_DEG:.2f} deg  pad travel {pad_dy(TRAVEL_DEG):.2f} mm "
           f"(A9 = 2.97)  lever standoff {LEVER_STANDOFF}")
-    parts = {"TPOD7_body": pod, "TPOD7_trigger_L": trig_L, "TPOD7_trigger_R": trig_R,
-             "TPOD7_stand_L": stand_L, "TPOD7_stand_R": stand_R,
-             "TPOD7_keeper_outer_print2": keep_out, "TPOD7_keeper_inner_print2": keep_in,
-             "TPOD7_drill_guide_4hole": guide}
+    parts = {"TPOD8_body": pod, "TPOD8_trigger_L": trig_L, "TPOD8_trigger_R": trig_R,
+             "TPOD8_stand_L": stand_L, "TPOD8_stand_R": stand_R,
+             "TPOD8_keeper_outer_print2": keep_out, "TPOD8_keeper_inner_print2": keep_in,
+             "TPOD8_drill_guide_4hole": guide}
     for n, p in parts.items():
         ok = False
         for tol, ang in ((0.005, 0.02), (0.01, 0.03), (0.02, 0.05), (0.05, 0.1)):
@@ -289,5 +311,5 @@ if __name__ == "__main__" and not os.environ.get("POD_NO_EXPORT"):
                  ("stand_L", stand_L), ("stand_R", stand_R), ("keep_o", keep_out), ("keep_i", keep_in), ("keep_o2", mirror(keep_out)), ("keep_i2", mirror(keep_in)),
                  ("switch_L", switch_dummy()), ("switch_R", mirror(switch_dummy()))):
         asm.add(p, name=n)
-    asm.export(f"{OUT}/TPOD7_assembly.step")
+    asm.export(f"{OUT}/TPOD8_assembly.step")
     print("Assembly exported.")
