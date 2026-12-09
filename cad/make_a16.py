@@ -549,6 +549,24 @@ for _dx in (-GY_HOLE_DX / 2, GY_HOLE_DX / 2):
     tub = tub.union(_gp)
     tub = tub.cut(cyl(GY_CX + _dx, GY_HOLE_Y, 1.7, W, GY_SEAT_Z + 0.5))
 
+# A19: third support under the GY-521's free end.  Its two screws sit 3.31 mm
+# from the board's near edge, so 12.50 mm of a 15.81 mm board - 79% of it -
+# overhangs them, and the ADS's weight lands at the far end of that overhang.
+# A compliant accelerometer mount is the one thing this design cannot have:
+# the cantilever's own resonance would answer every hand tremor, and the
+# complementary filter cannot tell that from real steering.  One pad mid-board
+# makes the mount a determinate 3-point support - two screws and this - and
+# drops tip deflection to about a tenth.  It stands 0.1 mm proud so the screws
+# preload the board down onto it; level or short leaves a gap it can buzz in.
+# Kept well short of the header line at plan y 65.1 so it cannot foul the
+# solder fillets under the pins.
+GY_SUPPORT_Y = 60.5
+_gs = feat(cyl(GY_CX, GY_SUPPORT_Y, 5.0, W - 0.5, GY_SEAT_Z + 0.1))
+if len(_gs.solids().vals()):
+    tub = tub.union(_gs)
+else:
+    print("  WARNING: GY-521 centre support found no envelope")
+
 _pad = feat(cyl(134.7, 52.0, 4.0, W - 0.5, ADS_POST_Z))
 if len(_pad.solids().vals()):
     tub = tub.union(_pad)
