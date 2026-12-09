@@ -37,6 +37,7 @@ ESPNOW_Gamepad_Controller/
 ├── Controller_Config.h             authoritative pin map
 ├── ESPNOW_Packets.h                byte-identical with the car repo
 ├── Controller_Bench/               divider-calibration sketch
+├── Controller_Tilt/                tilt-steering fork, GY-521
 ├── cad/                            make_a16.py, make_jig.py, make_pod7.py
 ├── docs/                           notes, wiring chart, diagrams/*.svg
 └── geometry/                       STL, 3mf, bgcode — gitignored
@@ -44,9 +45,17 @@ ESPNOW_Gamepad_Controller/
 
 **Version the generator, not the generated.** Every printed part comes from a
 script in `cad/`: `make_a16.py` builds the tub, grips, main plate and bezel,
-`make_jig.py` the J2 assembly platform, `make_pod7.py` the TPOD7 trigger pod.
+`make_jig.py` the assembly platform, `make_pod7.py` the TPOD7 trigger pod.
 `.gitignore` excludes `geometry/`, `*.stl` and `*.step`, because those are
 output and are rebuilt by running the script.
+
+**The tub carries its own revision; the rest of the family does not.** `TUB_REV`
+in `make_a16.py` feeds both the engraving in the tub floor and the tub's export
+name, so bumping that one constant is the whole job. Only the tub has moved
+since A16 — the plate, bezel and grips are unchanged and keep that name — so do
+not collapse it into a single family-wide constant. Note that the mark was a
+hardcoded string through A17 and A18, so tubs printed from those revisions are
+engraved `A16`.
 
 **The `.3mf` and `.bgcode` files in `geometry/` are the exception, and they are
 not reproducible.** They carry plate layout, orientation, supports and the
@@ -99,8 +108,8 @@ receivers tell the packet types apart by length.
 ## Hardware
 
 MiniKit, 2.42" SSD1309 OLED (I2C), two Hall thumbsticks on dbenoy breakout
-boards, ADS1115 converter, Adafruit bq25185 3.3 V buck charger (#6092),
-1S LiPo, SS12F15G5 slide switch.
+boards, ADS1115 converter, optionally a GY-521 (MPU-6050) stacked beneath it,
+Adafruit bq25185 3.3 V buck charger (#6092), 1S LiPo, SS12F15G5 slide switch.
 
 **Two controllers run this firmware.** The first reads its stick axes on the
 ESP32's own converter. The second reads them through an ADS1115 on the I2C bus
@@ -116,9 +125,10 @@ and leaves GPIO 34–39 unconnected. One build serves both; see *Stick input*.
 | Battery sense | 32 | MENU / OK | 19 / 23 |
 | Buzzer | 25 | I2C SDA / SCL | 21 / 22 |
 
-GPIO 33 is free, and so are 34, 35, 36 and 39 on the ADS controller. Both the
-OLED (0x3C) and the ADS1115 (0x48) sit on GPIO 21/22, so two wires land on each
-of those pins. Battery sense is the only analog input left on ADC1 — ADC2 is
+GPIO 33 is free, and so are 34, 35, 36 and 39 on the ADS controller. The OLED
+(0x3C) and the ADS1115 (0x48) both sit on GPIO 21/22, so two wires land on each
+of those pins. A GY-521 (0x68) is a third device on that bus but adds no third
+wire — it stacks under the ADS1115 on a 4-pin header. Battery sense is the only analog input left on ADC1 — ADC2 is
 unusable while the radio is on, so never move an analog input there.
 
 ## Stick input: two paths, chosen at boot
@@ -147,6 +157,7 @@ Namespace `gamepad`, shared by the bench sketch and the main firmware:
 | `cal` | `StickCal[4]` bytes | `Controller_Bench` menu `s`, ESP32-path firmware | both |
 | `cal16` | `StickCal[4]` bytes | ADS-path firmware | firmware |
 | `hasads` | bool | firmware, first boot that finds the converter | firmware |
+| `hasgyro` | bool | `Controller_Tilt`, first boot that finds the GY-521 | `Controller_Tilt` |
 | `vslope` / `voff` | float | `Controller_Bench` menu `b` | both |
 
 `StickCal` is `{min, mid, max, reverse}` per axis, in the order LY, LX, RY, RX.
@@ -168,8 +179,47 @@ so they are available on a finished controller.
 - **I2C & converter** is the one to reach for first on a new build: it lists
   what answered on the bus, names the stick source the firmware chose, and
   shows all four channels in volts.
+- **Tilt sensor** exists only in `Controller_Tilt`. It shows filtered roll and
+  pitch, the accelerometer in g, and the engage state. The g line is how the
+  axis mapping gets set: about `+1.00` appears on whichever axis points down.
 - Every screen except the main one transmits neutral, by construction
   (`screen != SCR_MAIN`), so nothing in Diagnostics can move a car.
+
+## Tilt steering, `Controller_Tilt/`
+
+A fork of the main sketch in its own folder, so experimental code stays out of
+the firmware both controllers rely on. It is **not** a separate hardware
+target: the GY-521 is found at run time, so the fork runs correctly on a board
+with no sensor and tilt simply never engages. That is what will make folding it
+back into the main sketch safe once it proves out, which is the intended end
+state — treat the split as a sandbox, not a permanent fork.
+
+- Engaged by holding the right index switch (GPIO 18, `PIN_SHOULDER_R`, free on
+  the car side; the left one is turbo). The rising edge captures the attitude
+  being held as neutral, so posture does not matter and a controller set down
+  cannot steer. Holding it still sets `SW_SHOULDER_R` in the packet, as it does
+  in the main firmware.
+- Tilt replaces `in.axis[AX_LX]` at the end of `readInputs()` and nothing else,
+  so `buildPacket`, the calibration path and the on-screen bars are untouched —
+  and the steering bar shows the tilt value live.
+- Detection mirrors `hasads` with a `hasgyro` key, **but the failure branch
+  differs on purpose.** A missing converter faults and holds the sticks centred
+  because nothing is safe to read. A missing gyro falls back to the stick and
+  reports it, because every board can steer that way.
+- The probe is `WHO_AM_I` at `0x75`, not a bare address ACK: a stray device
+  answering at 0x68 must not end up steering.
+- Raw `Wire`, no driver library. The bus is already open for the OLED and the
+  ADS, this needs six registers, and a missing library is a build failure on a
+  machine that has never built the sketch.
+- **Throttle by tilt is deliberately unwired.** Pitch is computed, filtered and
+  displayed but drives nothing. Roll self-centres against gravity; pitch has no
+  natural neutral and no detent, and holding a wrist angle for a run is tiring.
+- Axis mapping is not hardcoded. Chip orientation varies between batches, so
+  `TILT_STEER_FROM_PITCH` and `TILT_STEER_INVERT` are set at the bench from the
+  diagnostic screen.
+- `TILT_DEADBAND_DEG` defaults to 3, wider than it looks like it should be: a
+  wrist at rest wanders far more than a thumb on a stick. The range beyond it
+  is rescaled so the first degree of real movement is not a jump.
 
 ## Build and flash rules
 
@@ -279,8 +329,9 @@ so they are available on a finished controller.
 | `ESPNOW_Gamepad_Controller.ino` | Gamepad firmware, both controllers |
 | `Controller_Config.h` | Authoritative pin map and both constant sets (`ESP_*`, `ADS_*`) |
 | `Controller_Bench/` | Divider calibration (`vslope`/`voff`). Its stick calibration writes `cal`, so it is valid only for the first controller; most of the rest is now in the firmware's Diagnostics menu |
-| `cad/make_a16.py` | The tub, grips, main plate and screen bezel. Holds the constants every other script reads |
-| `cad/make_jig.py` | J2 assembly platform: the A16 tub without walls, boards on locating pins. Generated from `make_a16.py`'s own constants, so every seat matches the tub by construction |
+| `Controller_Tilt/` | Tilt-steering fork: GY-521 under the ADS1115, engaged by the right index switch. Run-time detection, so it is safe on a board with no sensor. Its own `README.md` and `docs/gy521-stack.svg` |
+| `cad/make_a16.py` | The tub, grips, main plate and screen bezel. Holds the constants every other script reads, and `TUB_REV` for the tub's engraving and export name |
+| `cad/make_jig.py` | Assembly platform (currently J5): the tub without walls, boards on locating pins. Generated from `make_a16.py`'s own constants, so every seat matches the tub by construction — tub pads and pedestals propagate automatically |
 | `cad/make_pod7.py` | TPOD7 trigger pod: wider spine, wire retaining clips |
 | `docs/wiring-chart.md` | Wire-by-wire chart, MiniKit landings and cut list, with `docs/diagrams/*.svg` |
 | `docs/wiring-chart.html` | The same chart as the rendered page — the reliable view if the SVGs look unstyled |

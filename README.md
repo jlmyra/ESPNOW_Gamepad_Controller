@@ -17,7 +17,8 @@ The repository root **is** the Arduino sketch folder — open this folder in the
 | `Controller_Config.h` | Pins, display type, battery divider, car-list settings |
 | `ESPNOW_Packets.h` | Packet format; identical copy in the car sketch |
 | `Controller_Bench/` | Separate sketch for the battery-divider calibration. Stick calibration and the hardware checks now live in the firmware's own Diagnostics menu |
-| `cad/` | CadQuery sources for every printed part: `make_a16.py` (tub, grips, main plate, bezel), `make_jig.py` (J2 assembly platform), `make_pod7.py` (TPOD7 trigger pod) |
+| `Controller_Tilt/` | Fork of the main sketch that steers by tilting a GY-521. Kept separate so experimental code stays out of the firmware both controllers rely on; the sensor is found at run time, so it also runs on a board without one |
+| `cad/` | CadQuery sources for every printed part: `make_a16.py` (tub, grips, main plate, bezel), `make_jig.py` (assembly platform), `make_pod7.py` (TPOD7 trigger pod) |
 | `docs/` | `wiring-chart.md` and `.html` with `diagrams/*.svg`, plus the project notes |
 | `geometry/` | Generated STLs and the Prusa `.3mf` / `.bgcode` files. Not in git |
 
@@ -48,6 +49,24 @@ converter later fails to answer on that board, the sketch reports a fault and ho
 every axis centred instead of falling back to GPIO 34-39 — unconnected on that board,
 and a floating input-only pin can map to full throttle.
 
+## Tilt steering (experimental)
+
+`Controller_Tilt/` is a fork of the main sketch that steers by rolling the
+controller, reading a GY-521 (MPU-6050) stacked under the ADS1115 on a 4-pin
+header. Hold the right index switch to engage; release and the stick has it
+back. Pressing captures the attitude you are already holding as neutral, so it
+does not matter how you are sitting and a controller set down cannot steer.
+
+It is a separate folder rather than a branch so both sketches stay on disk at
+once, and a sandbox rather than a permanent split: the sensor is found at run
+time the same way the ADS1115 is, so the fork runs correctly on a board with no
+sensor fitted. Once it proves out, folding it back into the main sketch is the
+intended end state. See `Controller_Tilt/README.md`.
+
+Throttle by tilt is deliberately not wired up. Pitch is computed and shown on
+its diagnostic screen but drives nothing — roll self-centres against gravity,
+pitch has no natural neutral and no detent to find.
+
 ## Wiring (MH-ET LIVE MiniKit)
 
 | Function | GPIO | Notes |
@@ -57,11 +76,12 @@ and a floating input-only pin can map to full throttle.
 | Left stick X / Y | ADS1115 A0 / A1 | Second controller. Swap the channel numbers in the config if an axis drives the wrong control |
 | Right stick X / Y | ADS1115 A2 / A3 | Second controller |
 | ADS1115 SDA / SCL | 21 / 22 | Shares the bus with the OLED. Address 0x48, ADDR bridged to its own GND pad |
+| GY-521 SDA / SCL | 21 / 22 | Optional, second controller. Stacked under the ADS1115 on a 4-pin header, so it adds no wire to the MiniKit. Address 0x68 |
 | Controller battery | 32 | 1S LiPo through 100k/100k divider (optional). Always the ESP32 ADC: the divider puts it near 1.9 V, inside the linear window |
 | Switch A up / down | 26 / 13 | On-off-on switch, centre pin to GND |
 | Switch B up / down | 27 / 14 | On-off-on switch, centre pin to GND |
 | Stick click L / R | 4 / 16 | |
-| Index switch L / R | 17 / 18 | D2F-01L in the trigger pod, COM to GND. Left one is turbo on the car |
+| Index switch L / R | 17 / 18 | D2F-01L in the trigger pod, COM to GND. Left one is turbo on the car; the right one engages tilt steering in `Controller_Tilt` |
 | Top button 1 / 2 | 19 / 23 | MENU-BACK / OK |
 | Buzzer | 25 | CPT-1207-5LTH-T piezo, other pin to GND (active buzzer selectable in config) |
 | OLED SDA / SCL | 21 / 22 | 2.42" SSD1309, VDD to 3.3 V (SH1106/SSD1306 selectable in config) |
