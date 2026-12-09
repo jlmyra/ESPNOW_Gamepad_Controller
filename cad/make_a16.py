@@ -1,4 +1,9 @@
-"""A17: A16 with the ADS1115 support pad pulled 5 mm toward the back wall.
+"""A19: the GY-521 gets a centre support; the floor engraving now tracks TUB_REV.
+
+    The floor mark was a hardcoded "A16" through A17 and A18, so tubs printed
+    from those revisions are engraved A16.  It reads TUB_REV from here on.
+
+A17: A16 with the ADS1115 support pad pulled 5 mm toward the back wall.
   - The pad was at ADS_HOLE_Y + 13.0, directly under the breakout's header
     edge, where it fouled the wires soldered into the header on the first
     A16 build.  Now +8.0: still under the board, still resisting the push
@@ -82,6 +87,12 @@ STICKS = [(CX - 25.0, S), (CX + 25.0, S)]
 J = S + 21.0               # grip joint line
 
 # HW-504 (measured): board 26.75 x 33.75, holes 20.32 x 26.67, stick off-centre on the board
+# The tub is the only part that has moved since A16: the plate, bezel and
+# grips are unchanged and keep that name.  Engraving and export name both read
+# this, so bumping it here is the whole job - which is why the floor said A16
+# on the A17 and A18 prints, where it was a hardcoded string.
+TUB_REV = "A19"
+
 HW_LEFT, HW_RIGHT = 12.25, 14.5        # stick centre to board edges (label side = right)
 HW_TOP, HW_PINS = 16.5, 17.25          # stick centre to the far edge / the pin edge (pins toward grips)
 # A12: Hall-effect thumbstick breakout (from the PCBWay gerbers).
@@ -855,7 +866,7 @@ plate = plate.cut(stacked_text("OK",   62.0, 75.0, PLATE_TEXT, PLATE_PITCH))
 for _sx, _sy in STICKS:
     tub = tub.cut(floor_text("JP1", _sx, 80.0, 3.5))
 
-tub = tub.cut(floor_text("A16", 95.0, 25.0, 8.0))
+tub = tub.cut(floor_text(TUB_REV, 95.0, 25.0, 8.0))
 
 if __name__ == "__main__" and not os.environ.get("A6_NO_EXPORT"):
     import trimesh
@@ -869,7 +880,7 @@ if __name__ == "__main__" and not os.environ.get("A6_NO_EXPORT"):
             if m.is_watertight and m.is_winding_consistent:
                 m.export(path); return
         print("WARNING: open STL", path)
-    parts = {"A16_tub": tub, "A16_main_plate": plate, "A16_screen_bezel": bezel,
+    parts = {f"{TUB_REV}_tub": tub, "A16_main_plate": plate, "A16_screen_bezel": bezel,
              "A16_grip_40deg_L": grip_L, "A16_grip_40deg_R": grip_R}
     # slide_ret removed: rocker switch is self-retaining (no separate retainer part)
     for name, p in parts.items():
@@ -878,6 +889,6 @@ if __name__ == "__main__" and not os.environ.get("A6_NO_EXPORT"):
         cq.exporters.export(p, f"{OUT}/{name}.step")
         export_stl(p, f"{OUT}/{name}.stl")
     asm = cq.Assembly()
-    for name in ("A16_tub", "A16_main_plate", "A16_screen_bezel", "A16_grip_40deg_L", "A16_grip_40deg_R"):
+    for name in (f"{TUB_REV}_tub", "A16_main_plate", "A16_screen_bezel", "A16_grip_40deg_L", "A16_grip_40deg_R"):
         asm.add(parts[name], name=name)
     asm.export(f"{OUT}/A16_assembly.step")
