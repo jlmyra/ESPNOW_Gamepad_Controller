@@ -34,6 +34,13 @@ cyl, bx = a.cyl, a.bx
 
 BASE_Z0 = -4.0          # base plate underside; the floor top stays at z = W
 PIN_H = 4.0             # pin standing proud of the board seat
+# A18: the GY-521 carries the ADS 2.5 mm above it on a header, so a 4 mm pin
+# there would top out at 10.0 against an ADS underside at 10.1 - and the ADS
+# has no holes at the GY's hole positions for a pin to pass through, so it
+# would rest on the tips instead of its pad.  These two get a short pin: 1.2 mm
+# proud of the GY board's top face, 1.3 mm clear of the ADS.
+PIN_H_SHORT = 2.8
+PIN_H_BY_XY = {}        # (round(x,2), round(y,2)) -> height, filled below
 PIN_D = {3.2: 2.9, 2.2: 2.0}   # pin diameter per nominal hole, where it fits
 COLLAR = 0.45           # chamfered collar at the pin root
 REAR_Y0 = -28.0         # rear extension, behind where the back wall was
@@ -58,8 +65,12 @@ for hx in (mx0 + a.MK_HOLE_IN, mx0 + mw - a.MK_HOLE_IN):
 chg_hy = (W + 0.3) + (a.CHG_BOARD[1] - 24.13) / 2         # charger, 2.2 mm holes
 for hx in (a.CHG_X - 13.97 / 2, a.CHG_X + 13.97 / 2):
     MOUNTS.append((hx, chg_hy, a.CHG_PCB_Z, PIN_D[2.2]))
-for dx in (-a.ADS_HOLE_DX / 2, a.ADS_HOLE_DX / 2):        # ADS1115, 2.2 mm holes
-    MOUNTS.append((a.ADS_X + dx, a.ADS_HOLE_Y, a.ADS_POST_Z, PIN_D[2.2]))
+# A18: the ADS no longer stands on posts - it rides a 4-pin header on the
+# GY-521 below it, so the jig locates the GY-521 and the ADS follows.  Pinning
+# the old ADS holes would also foul the GY-521 board, which reaches x 110.5.
+for dx in (-a.GY_HOLE_DX / 2, a.GY_HOLE_DX / 2):          # GY-521, carries the ADS
+    MOUNTS.append((a.GY_CX + dx, a.GY_HOLE_Y, a.GY_SEAT_Z, PIN_D[2.2]))
+    PIN_H_BY_XY[(round(a.GY_CX + dx, 2), round(a.GY_HOLE_Y, 2))] = PIN_H_SHORT
 
 def bbox(wp, name):
     sols = wp.solids().vals()
@@ -125,7 +136,7 @@ print(f"charger prop: x {a.CHG_X}, plan y {CHG_PROP_Y}, top z {a.CHG_PCB_Z}")
 # 3. Locating pins in place of the pilot holes
 # ---------------------------------------------------------------------------
 for (px, py, seat_z, d) in MOUNTS:
-    top = seat_z + PIN_H
+    top = seat_z + PIN_H_BY_XY.get((round(px, 2), round(py, 2)), PIN_H)
     # Fill the pilot below the seat too, so the pin is not printed over a void.
     pins.append(cyl(px, py, d, seat_z - 7.0, top - 0.7).val())
     # Lead-in at the tip, so a board drops on without hunting for the pin.
@@ -193,8 +204,9 @@ print(f"    x {min(b.xmin for b in bbs):.1f}..{max(b.xmax for b in bbs):.1f}  "
 # Every pin must stand where make_a16 put its pilot.
 print("pin check (seat z, pin top z):")
 for (px, py, seat_z, d) in MOUNTS:
-    inside = merged.isInside(cq.Vector(px, -py, seat_z + PIN_H - 1.0))
-    print(f"    x {px:6.2f} y {py:5.2f} seat {seat_z:5.2f} pin d {d:.1f}"
+    ph = PIN_H_BY_XY.get((round(px, 2), round(py, 2)), PIN_H)
+    inside = merged.isInside(cq.Vector(px, -py, seat_z + ph - 1.0))
+    print(f"    x {px:6.2f} y {py:5.2f} seat {seat_z:5.2f} top {seat_z+ph:5.2f} pin d {d:.1f}"
           f" -> material at pin top: {inside}")
 
 
@@ -218,5 +230,5 @@ def export_stl(shape, path):
 
 
 if __name__ == "__main__":
-    cq.exporters.export(jig, f"{OUT}/J3_assembly_platform.step")
-    print("exported, watertight", export_stl(jig, f"{OUT}/J3_assembly_platform.stl"))
+    cq.exporters.export(jig, f"{OUT}/J4_assembly_platform.step")
+    print("exported, watertight", export_stl(jig, f"{OUT}/J4_assembly_platform.stl"))

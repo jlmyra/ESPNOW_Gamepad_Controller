@@ -518,15 +518,38 @@ for (mx, my, ztop_) in POD_MOUNT:
 # Less leverage against the cantilever than before - that is the trade.
 # The board itself does NOT move: ADS_HOLE_Y stays at 52.0, so the two M2
 # posts, the hole spacing and the jig's locating pins are all unchanged.
-ADS_X, ADS_HOLE_Y, ADS_POST_Z, ADS_HOLE_DX = 123.5, 52.0, 8.0, 22.86
-for _dx in (-ADS_HOLE_DX / 2, ADS_HOLE_DX / 2):
-    _pst = feat(cyl(ADS_X + _dx, ADS_HOLE_Y, 5.0, W - 0.5, ADS_POST_Z))
-    if len(_pst.solids().vals()) == 0:
-        print("  WARNING: ADS post at x", round(ADS_X + _dx, 2), "found no envelope")
+ADS_X, ADS_HOLE_Y, ADS_HOLE_DX = 123.5, 52.0, 22.86
+ADS_EDGE_NEAR = ADS_HOLE_Y - 2.79              # 49.21, edge nearest the back wall
+ADS_EDGE_HDR  = ADS_EDGE_NEAR + 17.27          # 66.48, the header edge
+ADS_POST_Z    = 6.0 + 1.6 + 2.5                # 10.1: GY-521 seat + its PCB + the
+                                               # 2.5 mm header separator
+
+# A18: GY-521 (MPU-6050) beneath the ADS1115, joined by a 4-pin header.
+# Both modules put the header on one long edge and two mounting holes at the
+# opposite corners, but the hole spacings differ - 22.86 against 15.70 - so
+# neither can bolt through to the other.  One board has to hang, and it must
+# not be the accelerometer: anything flexing between it and the shell reads as
+# tilt.  So the GY-521 takes pedestals and the ADS rides the header.
+#
+# That also costs the ADS its own M2 posts.  Aligning VCC/GND/SCL/SDA puts
+# GY-521 pin 1 under ADS pin 1 at x 112.07, which is exactly where the left
+# post stood - the board would sit through it.  In their place the ADS gets one
+# pad under its right-hand overhang, past x 131.4 where the GY-521 ends, far
+# from the header so the wire clearance won opened at A17 stays open.
+GY_L, GY_W, GY_HOLE_DX = 20.88, 15.81, 15.70
+GY_SEAT_Z  = B - 1.6                           # 6.0, same pedestal height as the sticks
+_ads_pin1  = ADS_X - 9 * 2.54 / 2              # 112.07, ADS header is 10 pins
+GY_CX      = _ads_pin1 + 7 * 2.54 / 2          # 120.96, GY header is 8, centred
+GY_HOLE_Y  = ADS_EDGE_HDR - 12.5               # 53.98, measured off the board
+for _dx in (-GY_HOLE_DX / 2, GY_HOLE_DX / 2):
+    _gp = feat(cyl(GY_CX + _dx, GY_HOLE_Y, 6.0, W - 0.5, GY_SEAT_Z))
+    if len(_gp.solids().vals()) == 0:
+        print("  WARNING: GY-521 pedestal at x", round(GY_CX + _dx, 2), "found no envelope")
         continue
-    tub = tub.union(_pst)
-    tub = tub.cut(cyl(ADS_X + _dx, ADS_HOLE_Y, 1.7, W, ADS_POST_Z + 0.5))   # open top, blind at the floor
-_pad = feat(cyl(ADS_X, ADS_HOLE_Y + 8.0, 6.0, W - 0.5, ADS_POST_Z))
+    tub = tub.union(_gp)
+    tub = tub.cut(cyl(GY_CX + _dx, GY_HOLE_Y, 1.7, W, GY_SEAT_Z + 0.5))
+
+_pad = feat(cyl(134.7, 52.0, 4.0, W - 0.5, ADS_POST_Z))
 if len(_pad.solids().vals()):
     tub = tub.union(_pad)
 else:
