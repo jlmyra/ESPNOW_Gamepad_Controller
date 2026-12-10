@@ -1,4 +1,4 @@
-"""Trigger pod v14 (v13 + connector pocket enlarged against the full assembly).
+"""Trigger pod v15 (v14 + keeper clearance; the body is unchanged).
 
 v7: SPINE 8 -> 14, so the flat between the triggers grows 6 mm and the bays
 move 3 mm outboard each (separation 24 -> 30).  BP_X0 and BASE_X1 were defined
@@ -307,11 +307,19 @@ RX0, RX1 = XB0_L - RIB, XB0_L               # rib slot
 # KEEP_OUT_FL and KEEP_IN_FL are set above, beside the recesses they must match.
 KEEP_OUT_THIN = (42.6, 45.00, 60.3, 64.9)   # 0.5 thick here: the M2 head is beneath
 
+# v15: clearance.  v10-v14 cut each keeper to EXACTLY its recess - sharing the
+# constants kept them from drifting apart, but it also deleted the 0.02-0.1 mm
+# clearances the v9 keepers had, and the fit check only tested for overlap,
+# which a part the same size as its hole passes.  They would not go in.
+# Shrunk 0.2 mm per side for FDM and the first-layer flare, and 0.1 mm lower so
+# the top sits below the face that beds against the tub instead of flush.
+KEEP_CLR, KEEP_TOP = 0.20, -0.10
+def _inset(fl, c): return (fl[0] + c, fl[1] - c, fl[2] + c, fl[3] - c)
 def keeper_outer():
-    k = bx(*KEEP_OUT_FL, -KEEP_T, 0)
+    k = bx(*_inset(KEEP_OUT_FL, KEEP_CLR), -KEEP_T, KEEP_TOP)
     return k.cut(bx(*KEEP_OUT_THIN, -KEEP_T, -0.5))   # relief for the screw head
 def keeper_inner():
-    return bx(*KEEP_IN_FL, -KEEP_T, 0)
+    return bx(*_inset(KEEP_IN_FL, KEEP_CLR), -KEEP_T, KEEP_TOP)
 keep_out, keep_in = keeper_outer(), keeper_inner()
 
 # ── trigger ──
@@ -363,10 +371,10 @@ if __name__ == "__main__" and not os.environ.get("POD_NO_EXPORT"):
     os.makedirs(OUT, exist_ok=True)
     print(f"DEPTH={DEPTH}  stop at {TRAVEL_DEG:.2f} deg  pad travel {pad_dy(TRAVEL_DEG):.2f} mm "
           f"(A9 = 2.97)  lever standoff {LEVER_STANDOFF}")
-    parts = {"TPOD14_body": pod, "TPOD14_trigger_L": trig_L, "TPOD14_trigger_R": trig_R,
-             "TPOD14_stand_L": stand_L, "TPOD14_stand_R": stand_R,
-             "TPOD14_keeper_outer_print2": keep_out, "TPOD14_keeper_inner_print2": keep_in,
-             "TPOD14_drill_guide_4hole": guide}
+    parts = {"TPOD15_body": pod, "TPOD15_trigger_L": trig_L, "TPOD15_trigger_R": trig_R,
+             "TPOD15_stand_L": stand_L, "TPOD15_stand_R": stand_R,
+             "TPOD15_keeper_outer_print2": keep_out, "TPOD15_keeper_inner_print2": keep_in,
+             "TPOD15_drill_guide_4hole": guide}
     for n, p in parts.items():
         ok = False
         for tol, ang in ((0.005, 0.02), (0.01, 0.03), (0.02, 0.05), (0.05, 0.1)):
@@ -381,5 +389,5 @@ if __name__ == "__main__" and not os.environ.get("POD_NO_EXPORT"):
                  ("stand_L", stand_L), ("stand_R", stand_R), ("keep_o", keep_out), ("keep_i", keep_in), ("keep_o2", mirror(keep_out)), ("keep_i2", mirror(keep_in)),
                  ("switch_L", switch_dummy()), ("switch_R", mirror(switch_dummy()))):
         asm.add(p, name=n)
-    asm.export(f"{OUT}/TPOD14_assembly.step")
+    asm.export(f"{OUT}/TPOD15_assembly.step")
     print("Assembly exported.")
