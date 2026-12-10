@@ -1,4 +1,4 @@
-"""Trigger pod v13 (v12 + the wire channel filled in; near wall back to full).
+"""Trigger pod v14 (v13 + connector pocket enlarged against the full assembly).
 
 v7: SPINE 8 -> 14, so the flat between the triggers grows 6 mm and the bays
 move 3 mm outboard each (separation 24 -> 30).  BP_X0 and BASE_X1 were defined
@@ -222,12 +222,30 @@ pod = pod.cut(zcyl(*WIRE2[:2], WIRE2[2], -8.0, 1))
 # across it.  The clips behind the stand are in the bays and are untouched.
 # No bridge of its own - the tub floor closes the pocket when the pod is
 # bolted up, so the connector is captive without one.
-# v12: deeper and a little longer.  x is capped at 12.0 by the two bays
-# (63.0 and 77.0) with 1.0 mm of wall each side; y runs from the inner
-# keeper recess (68.0) to the M3 bore at (70, 83.3) (81.6), again with
-# 1.0 mm; the extra depth is somewhere for wire slack to go.
-CONN_POCKET = (64.0, 76.0, 69.0, 80.6, -10.0)   # x0, x1, y0, y1, z0
-pod = pod.cut(bx(*CONN_POCKET, 1))
+# v14: enlarged, checked against the whole assembly rather than the body alone -
+# both stands, both triggers at rest and fully pulled, the switch at both ends
+# of its slide, and the keepers.  1392 -> 2264 mm3.
+#  - CONN_POCKET  main volume, now to z -12: 1 mm above the M3 counterbore
+#                 ceilings at -13, which sit under its front and rear ends.
+#  - CONN_WELL    between those counterbores, down to -16 for a 2 mm floor.
+#                 Room for wire slack, not for the connector.
+#  - CONN_LOBE    opens the 1 mm bay wall at plan y 69-74.5 into the strip
+#                 between the stand's inner end (x 60.9) and the bay wall,
+#                 where the switch wires already run.  Widens that band to
+#                 16.2 mm; stops 1.15 mm short of the stand.
+#  - SLOT_KEEP    carved back out.  The stand's back-wall tongues sit in slots
+#                 reaching x 63.95 into the spine, and v9-v13 put the pocket
+#                 edge at 64.0 - a 0.05 mm wall, checked against the bay at
+#                 63.0 but never against the slot.  This band narrows to 10 mm
+#                 to keep 1.0 mm round each slot.
+CONN_POCKET = (64.0, 76.0, 69.0, 80.6, -12.0)    # x0, x1, y0, y1, z0
+CONN_WELL   = (64.0, 76.0, 70.0, 79.3, -16.0)
+CONN_LOBE   = (61.9, 64.0, 69.0, 74.5, -12.0)    # left; mirrored
+SLOT_KEEP   = (60.0, 64.95, 75.05, 79.35)        # left; mirrored
+_pk = bx(*CONN_POCKET, 1).union(bx(*CONN_WELL, 1))
+_lb = bx(*CONN_LOBE, 1);       _pk = _pk.union(_lb).union(mirror(_lb))
+_sk = bx(*SLOT_KEEP, -20, 2);  _pk = _pk.cut(_sk).cut(mirror(_sk))
+pod = pod.cut(_pk)
 
 # ── v10: enlarged keeper flanges, and the recesses they bed into ────────────
 # Depth is -KEEP_Z (-1.45, the top of the pivot screw); it is written out here
@@ -345,10 +363,10 @@ if __name__ == "__main__" and not os.environ.get("POD_NO_EXPORT"):
     os.makedirs(OUT, exist_ok=True)
     print(f"DEPTH={DEPTH}  stop at {TRAVEL_DEG:.2f} deg  pad travel {pad_dy(TRAVEL_DEG):.2f} mm "
           f"(A9 = 2.97)  lever standoff {LEVER_STANDOFF}")
-    parts = {"TPOD13_body": pod, "TPOD13_trigger_L": trig_L, "TPOD13_trigger_R": trig_R,
-             "TPOD13_stand_L": stand_L, "TPOD13_stand_R": stand_R,
-             "TPOD13_keeper_outer_print2": keep_out, "TPOD13_keeper_inner_print2": keep_in,
-             "TPOD13_drill_guide_4hole": guide}
+    parts = {"TPOD14_body": pod, "TPOD14_trigger_L": trig_L, "TPOD14_trigger_R": trig_R,
+             "TPOD14_stand_L": stand_L, "TPOD14_stand_R": stand_R,
+             "TPOD14_keeper_outer_print2": keep_out, "TPOD14_keeper_inner_print2": keep_in,
+             "TPOD14_drill_guide_4hole": guide}
     for n, p in parts.items():
         ok = False
         for tol, ang in ((0.005, 0.02), (0.01, 0.03), (0.02, 0.05), (0.05, 0.1)):
@@ -363,5 +381,5 @@ if __name__ == "__main__" and not os.environ.get("POD_NO_EXPORT"):
                  ("stand_L", stand_L), ("stand_R", stand_R), ("keep_o", keep_out), ("keep_i", keep_in), ("keep_o2", mirror(keep_out)), ("keep_i2", mirror(keep_in)),
                  ("switch_L", switch_dummy()), ("switch_R", mirror(switch_dummy()))):
         asm.add(p, name=n)
-    asm.export(f"{OUT}/TPOD13_assembly.step")
+    asm.export(f"{OUT}/TPOD14_assembly.step")
     print("Assembly exported.")
