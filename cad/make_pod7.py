@@ -1,4 +1,4 @@
-"""Trigger pod v11 (v10 + the missing mirrored recesses, and thicker lips).
+"""Trigger pod v12 (v11 + clips removed, channel skin fixed, bigger pocket).
 
 v7: SPINE 8 -> 14, so the flat between the triggers grows 6 mm and the bays
 move 3 mm outboard each (separation 24 -> 30).  BP_X0 and BASE_X1 were defined
@@ -162,26 +162,32 @@ for h in holes_L + [mirror(h) for h in holes_L]:
 # v6: wire channel behind the stand.  The gap from the stand back wall (78.2) to
 # BAY_NEAR was only 1.5 mm.  The near wall is 3.2-6.9 mm thick here, so relieving it
 # to y 82.0 over the bay width gives 3.8 mm and still leaves >=1.7 mm of outer skin.
-WIRE_CH = (XB0_L + 4.1, XB1_L, 79.4, 82.0, -14.0)   # v7: follows the bay
+# v12: was (XB0_L + 4.1 = 51.0, ..., 79.4, 82.0).  Two problems, both measured
+# off the printed part rather than guessed:
+#  - at x 51 only 0.40 mm of outer skin was left beyond the channel's far wall.
+#    The pod's near edge is an arc, so the wedge of material the channel lives
+#    in runs out toward that end.  Starting at x 54 restores 1.70 mm.
+#  - its near edge at 79.4 overlapped the bay, which reaches 79.7, joining the
+#    two voids.  That is what turned the retaining clips into cantilevers.
+WIRE_CH = (54.0, XB1_L, 79.8, 82.0, -14.0)
 holes_L.append(bx(WIRE_CH[0], WIRE_CH[1], WIRE_CH[2], WIRE_CH[3], WIRE_CH[4], 1))
 pod = pod.cut(holes_L[-1]).cut(mirror(holes_L[-1]))
 
 pod = pod.cut(bx(CX - 2.6, CX + 2.6, 74.2, 79.5, -6.0, 1))
 
 
-# ── v7: wire retaining clips ────────────────────────────────────────────────
-# The wire channels were open all the way to the top face, so the wires lifted
-# out while the loom was pulled up into the tub.  Short bridges 1.2 mm thick
-# roof the channel at intervals: thread a wire under a 3 mm bridge and it stays
-# put, without the fiddle of threading a full-length tunnel before soldering.
-# Spans are 4.3 mm (notch) and 2.6 mm (behind the stand), both short enough to
-# bridge cleanly whichever way up the pod is printed.
-CLIP_T = 1.2
-clips_L = [bx(64.5, 67.5, 74.2, 78.5, -CLIP_T, 0)]                 # wire notch
-for cx0 in (WIRE_CH[0] + 2.0, WIRE_CH[1] - 4.5):                   # behind the stand
-    clips_L.append(bx(cx0, cx0 + 3.0, WIRE_CH[2], WIRE_CH[3], -CLIP_T, 0))
-for c in clips_L:
-    pod = pod.union(c).union(mirror(c))
+# ── wire retaining clips: removed at v12 ───────────────────────────────────
+# v7 added 1.2 mm bridges over the wire channel so a wire threaded under one
+# stayed put while the loom was pulled up into the tub.  They were the worst
+# overhangs on the part - and not because 3 mm is a hard bridge, but because
+# they were never bridges at all: the channel's near edge overlapped the bay,
+# so each clip was anchored on one side only and cantilevered 2.6 mm into open
+# air.  A 1.2 mm thick clip over that span slopes 25 deg from horizontal.
+#
+# They are gone rather than fixed.  Their whole job was holding wires during a
+# pull-through, and since the connector moved into the pod nothing is pulled
+# through any more - both pigtails are fixed at both ends.  The channel still
+# guides the wire; it just no longer roofs it.
 for (mx, my) in MOUNT:
     pod = pod.cut(zcyl(mx, my, 3.4, -DEPTH-1, 1))
     pod = pod.cut(zcyl(mx, my, 6.0, -DEPTH-1, -DEPTH + 5.0))
@@ -218,7 +224,11 @@ pod = pod.cut(zcyl(*WIRE2[:2], WIRE2[2], -8.0, 1))
 # across it.  The clips behind the stand are in the bays and are untouched.
 # No bridge of its own - the tub floor closes the pocket when the pod is
 # bolted up, so the connector is captive without one.
-CONN_POCKET = (64.0, 76.0, 69.0, 80.0, -7.0)   # x0, x1, y0, y1, z0
+# v12: deeper and a little longer.  x is capped at 12.0 by the two bays
+# (63.0 and 77.0) with 1.0 mm of wall each side; y runs from the inner
+# keeper recess (68.0) to the M3 bore at (70, 83.3) (81.6), again with
+# 1.0 mm; the extra depth is somewhere for wire slack to go.
+CONN_POCKET = (64.0, 76.0, 69.0, 80.6, -10.0)   # x0, x1, y0, y1, z0
 pod = pod.cut(bx(*CONN_POCKET, 1))
 
 # ── v10: enlarged keeper flanges, and the recesses they bed into ────────────
@@ -337,10 +347,10 @@ if __name__ == "__main__" and not os.environ.get("POD_NO_EXPORT"):
     os.makedirs(OUT, exist_ok=True)
     print(f"DEPTH={DEPTH}  stop at {TRAVEL_DEG:.2f} deg  pad travel {pad_dy(TRAVEL_DEG):.2f} mm "
           f"(A9 = 2.97)  lever standoff {LEVER_STANDOFF}")
-    parts = {"TPOD11_body": pod, "TPOD11_trigger_L": trig_L, "TPOD11_trigger_R": trig_R,
-             "TPOD11_stand_L": stand_L, "TPOD11_stand_R": stand_R,
-             "TPOD11_keeper_outer_print2": keep_out, "TPOD11_keeper_inner_print2": keep_in,
-             "TPOD11_drill_guide_4hole": guide}
+    parts = {"TPOD12_body": pod, "TPOD12_trigger_L": trig_L, "TPOD12_trigger_R": trig_R,
+             "TPOD12_stand_L": stand_L, "TPOD12_stand_R": stand_R,
+             "TPOD12_keeper_outer_print2": keep_out, "TPOD12_keeper_inner_print2": keep_in,
+             "TPOD12_drill_guide_4hole": guide}
     for n, p in parts.items():
         ok = False
         for tol, ang in ((0.005, 0.02), (0.01, 0.03), (0.02, 0.05), (0.05, 0.1)):
@@ -355,5 +365,5 @@ if __name__ == "__main__" and not os.environ.get("POD_NO_EXPORT"):
                  ("stand_L", stand_L), ("stand_R", stand_R), ("keep_o", keep_out), ("keep_i", keep_in), ("keep_o2", mirror(keep_out)), ("keep_i2", mirror(keep_in)),
                  ("switch_L", switch_dummy()), ("switch_R", mirror(switch_dummy()))):
         asm.add(p, name=n)
-    asm.export(f"{OUT}/TPOD11_assembly.step")
+    asm.export(f"{OUT}/TPOD12_assembly.step")
     print("Assembly exported.")
