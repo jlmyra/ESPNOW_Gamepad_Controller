@@ -1,4 +1,4 @@
-"""Trigger pod v10 (v9 + keepers enlarged in plan so they can be handled).
+"""Trigger pod v11 (v10 + the missing mirrored recesses, and thicker lips).
 
 v7: SPINE 8 -> 14, so the flat between the triggers grows 6 mm and the bays
 move 3 mm outboard each (separation 24 -> 30).  BP_X0 and BASE_X1 were defined
@@ -221,11 +221,21 @@ pod = pod.cut(zcyl(*WIRE2[:2], WIRE2[2], -8.0, 1))
 CONN_POCKET = (64.0, 76.0, 69.0, 80.0, -7.0)   # x0, x1, y0, y1, z0
 pod = pod.cut(bx(*CONN_POCKET, 1))
 
-# v10: recesses the enlarged keeper flanges bed into.  Depth is -KEEP_Z
-# (-1.45, the top of the pivot screw), written out because the keeper block
-# that names KEEP_T comes further down the file.
-pod = pod.cut(bx(41.2,  46.85, 59.8, 66.7, -1.45, 1))   # outer
-pod = pod.cut(bx(62.99, 67.0,  59.8, 68.0, -1.45, 1))   # inner
+# ── v10: enlarged keeper flanges, and the recesses they bed into ────────────
+# Depth is -KEEP_Z (-1.45, the top of the pivot screw); it is written out here
+# because the keeper block that names KEEP_T comes further down the file.
+#
+# Every edge keeps at least 1.0 mm of material to the nearest feature.  v10's
+# first cut did not: it left 1.30 mm to the pod's outer surface, 0.50 mm to the
+# M3 bore at (43.5, 68.9) and 0.50 mm to WIRE_HOLE, all as a lip only 1.45 mm
+# tall - printable in theory, ragged in practice, and bought for area the parts
+# did not need.  The one deliberate exception is the rib edge at x 46.85,
+# effectively flush with the bay: the old tongue already went there.
+KEEP_OUT_FL = (42.0,  46.85, 59.8, 66.2)   # outer flange / recess
+KEEP_IN_FL  = (62.99, 66.50, 59.8, 68.0)   # inner flange / recess
+for _fl in (KEEP_OUT_FL, KEEP_IN_FL):
+    _rec = bx(*_fl, -1.45, 1)
+    pod = pod.cut(_rec).cut(mirror(_rec))   # BOTH bays: v10 cut only the left
 
 # ── stand (one part, two needed) ──
 def stand():
@@ -268,12 +278,8 @@ KEEP_Z = PIV_Z + 1.05                       # just above a 2 mm screw
 KEEP_T = -KEEP_Z                            # 1.45: flange depth = tongue depth
 RX0, RX1 = XB0_L - RIB, XB0_L               # rib slot
 
-# footprints, held clear of: the M3 at (43.5, 68.9) bore y 67.2+, the M3 at
-# (70, 66.0) bore x 68.3+, WIRE_HOLE x 67.5+ at this y, the connector pocket
-# y 69.0+, and the trigger, which ends at x 62.75.
-KEEP_OUT_FL   = (41.2, 46.85, 59.8, 66.7)   # outer flange
-KEEP_OUT_THIN = (42.6, 45.00, 60.3, 64.9)   # ... 0.5 thick here: the M2 head is beneath
-KEEP_IN_FL    = (62.99, 67.0, 59.8, 68.0)   # inner flange; no head this side, so full depth
+# KEEP_OUT_FL and KEEP_IN_FL are set above, beside the recesses they must match.
+KEEP_OUT_THIN = (42.6, 45.00, 60.3, 64.9)   # 0.5 thick here: the M2 head is beneath
 
 def keeper_outer():
     k = bx(*KEEP_OUT_FL, -KEEP_T, 0)
@@ -331,10 +337,10 @@ if __name__ == "__main__" and not os.environ.get("POD_NO_EXPORT"):
     os.makedirs(OUT, exist_ok=True)
     print(f"DEPTH={DEPTH}  stop at {TRAVEL_DEG:.2f} deg  pad travel {pad_dy(TRAVEL_DEG):.2f} mm "
           f"(A9 = 2.97)  lever standoff {LEVER_STANDOFF}")
-    parts = {"TPOD10_body": pod, "TPOD10_trigger_L": trig_L, "TPOD10_trigger_R": trig_R,
-             "TPOD10_stand_L": stand_L, "TPOD10_stand_R": stand_R,
-             "TPOD10_keeper_outer_print2": keep_out, "TPOD10_keeper_inner_print2": keep_in,
-             "TPOD10_drill_guide_4hole": guide}
+    parts = {"TPOD11_body": pod, "TPOD11_trigger_L": trig_L, "TPOD11_trigger_R": trig_R,
+             "TPOD11_stand_L": stand_L, "TPOD11_stand_R": stand_R,
+             "TPOD11_keeper_outer_print2": keep_out, "TPOD11_keeper_inner_print2": keep_in,
+             "TPOD11_drill_guide_4hole": guide}
     for n, p in parts.items():
         ok = False
         for tol, ang in ((0.005, 0.02), (0.01, 0.03), (0.02, 0.05), (0.05, 0.1)):
@@ -349,5 +355,5 @@ if __name__ == "__main__" and not os.environ.get("POD_NO_EXPORT"):
                  ("stand_L", stand_L), ("stand_R", stand_R), ("keep_o", keep_out), ("keep_i", keep_in), ("keep_o2", mirror(keep_out)), ("keep_i2", mirror(keep_in)),
                  ("switch_L", switch_dummy()), ("switch_R", mirror(switch_dummy()))):
         asm.add(p, name=n)
-    asm.export(f"{OUT}/TPOD10_assembly.step")
+    asm.export(f"{OUT}/TPOD11_assembly.step")
     print("Assembly exported.")
