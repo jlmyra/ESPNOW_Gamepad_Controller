@@ -1,4 +1,4 @@
-"""Trigger pod v12 (v11 + clips removed, channel skin fixed, bigger pocket).
+"""Trigger pod v13 (v12 + the wire channel filled in; near wall back to full).
 
 v7: SPINE 8 -> 14, so the flat between the triggers grows 6 mm and the bays
 move 3 mm outboard each (separation 24 -> 30).  BP_X0 and BASE_X1 were defined
@@ -159,19 +159,17 @@ holes_L.append(bx(XB1_L - 0.01, CX + 0.01, 74.2, 78.5, -4.5, 1))              # 
 holes_L.append(bx(XB1_L - 0.01, XB1_L + 1.9, PIV_Y - 1.9, PIV_Y + 1.9, -0.8, 1))  # recess for the inner keeper cap
 for h in holes_L + [mirror(h) for h in holes_L]:
     pod = pod.cut(h)
-# v6: wire channel behind the stand.  The gap from the stand back wall (78.2) to
-# BAY_NEAR was only 1.5 mm.  The near wall is 3.2-6.9 mm thick here, so relieving it
-# to y 82.0 over the bay width gives 3.8 mm and still leaves >=1.7 mm of outer skin.
-# v12: was (XB0_L + 4.1 = 51.0, ..., 79.4, 82.0).  Two problems, both measured
-# off the printed part rather than guessed:
-#  - at x 51 only 0.40 mm of outer skin was left beyond the channel's far wall.
-#    The pod's near edge is an arc, so the wedge of material the channel lives
-#    in runs out toward that end.  Starting at x 54 restores 1.70 mm.
-#  - its near edge at 79.4 overlapped the bay, which reaches 79.7, joining the
-#    two voids.  That is what turned the retaining clips into cantilevers.
-WIRE_CH = (54.0, XB1_L, 79.8, 82.0, -14.0)
-holes_L.append(bx(WIRE_CH[0], WIRE_CH[1], WIRE_CH[2], WIRE_CH[3], WIRE_CH[4], 1))
-pod = pod.cut(holes_L[-1]).cut(mirror(holes_L[-1]))
+# ── wire channel behind the stand: removed at v13 ──────────────────────────
+# v6 relieved the pod's near wall out to plan y 82.0 because the gap from the
+# stand's back wall (78.2) to BAY_NEAR (79.7) was only 1.5 mm, and wires were
+# expected to pass behind the stand.  They do not: the switch pins sit at about
+# plan y 74, in FRONT of that back wall, and the bay itself has room, so the
+# wires run inboard to the spine through the wire notch and never go behind.
+#
+# Removing the relief puts the near wall back to its full 3.2-6.9 mm.  That
+# also retires the thin-skin problem outright rather than relocating it - v12
+# had to start the channel at x 54 because the arc left only 0.40 mm of outer
+# skin at x 51, and with no channel there is nothing to leave a skin beside.
 
 pod = pod.cut(bx(CX - 2.6, CX + 2.6, 74.2, 79.5, -6.0, 1))
 
@@ -347,10 +345,10 @@ if __name__ == "__main__" and not os.environ.get("POD_NO_EXPORT"):
     os.makedirs(OUT, exist_ok=True)
     print(f"DEPTH={DEPTH}  stop at {TRAVEL_DEG:.2f} deg  pad travel {pad_dy(TRAVEL_DEG):.2f} mm "
           f"(A9 = 2.97)  lever standoff {LEVER_STANDOFF}")
-    parts = {"TPOD12_body": pod, "TPOD12_trigger_L": trig_L, "TPOD12_trigger_R": trig_R,
-             "TPOD12_stand_L": stand_L, "TPOD12_stand_R": stand_R,
-             "TPOD12_keeper_outer_print2": keep_out, "TPOD12_keeper_inner_print2": keep_in,
-             "TPOD12_drill_guide_4hole": guide}
+    parts = {"TPOD13_body": pod, "TPOD13_trigger_L": trig_L, "TPOD13_trigger_R": trig_R,
+             "TPOD13_stand_L": stand_L, "TPOD13_stand_R": stand_R,
+             "TPOD13_keeper_outer_print2": keep_out, "TPOD13_keeper_inner_print2": keep_in,
+             "TPOD13_drill_guide_4hole": guide}
     for n, p in parts.items():
         ok = False
         for tol, ang in ((0.005, 0.02), (0.01, 0.03), (0.02, 0.05), (0.05, 0.1)):
@@ -365,5 +363,5 @@ if __name__ == "__main__" and not os.environ.get("POD_NO_EXPORT"):
                  ("stand_L", stand_L), ("stand_R", stand_R), ("keep_o", keep_out), ("keep_i", keep_in), ("keep_o2", mirror(keep_out)), ("keep_i2", mirror(keep_in)),
                  ("switch_L", switch_dummy()), ("switch_R", mirror(switch_dummy()))):
         asm.add(p, name=n)
-    asm.export(f"{OUT}/TPOD12_assembly.step")
+    asm.export(f"{OUT}/TPOD13_assembly.step")
     print("Assembly exported.")
