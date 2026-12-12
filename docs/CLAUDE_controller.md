@@ -38,14 +38,17 @@ ESPNOW_Gamepad_Controller/
 ├── ESPNOW_Packets.h                byte-identical with the car repo
 ├── Controller_Bench/               divider-calibration sketch
 ├── Controller_Tilt/                tilt-steering fork, GY-521
-├── cad/                            make_a16.py, make_jig.py, make_pod7.py
+├── cad/                            make_a16.py, make_grip_g2.py, make_jig.py,
+│                                   make_pod7.py, make_stand.py
 ├── docs/                           notes, wiring chart, diagrams/*.svg
 └── geometry/                       STL, 3mf, bgcode — gitignored
 ```
 
 **Version the generator, not the generated.** Every printed part comes from a
-script in `cad/`: `make_a16.py` builds the tub, grips, main plate and bezel,
-`make_jig.py` the assembly platform, `make_pod7.py` the TPOD7 trigger pod.
+script in `cad/`: `make_a16.py` builds the tub, A16 grips, main plate and
+bezel, `make_grip_g2.py` the G2 grips, `make_jig.py` the assembly platform,
+`make_pod7.py` the trigger pod (TPOD15 now; the file name is historical) and
+`make_stand.py` the four-controller table stand.
 `.gitignore` excludes `geometry/`, `*.stl` and `*.step`, because those are
 output and are rebuilt by running the script.
 
@@ -56,6 +59,35 @@ since A16 — the plate, bezel and grips are unchanged and keep that name — so
 not collapse it into a single family-wide constant. Note that the mark was a
 hardcoded string through A17 and A18, so tubs printed from those revisions are
 engraved `A16`.
+
+**Grips come in two versions; the tub takes either.** Both slide onto the same
+22 × 8 × 16 mm floor tab and use the same screw.
+- `A16_grip_40deg_L/R` (in `make_a16.py`): the tab pocket is cut clean through
+  the bottom of the grip, leaving a notch under the middle finger, and the root
+  sits ~0.8 mm inside the tub's outer edge.
+- `G2_grip_40deg_L/R` (`make_grip_g2.py`, imports `make_a16.py`): the pocket
+  has a floor, with a 6.6 mm hole to reach the screw; an underside fairing runs
+  from 11 mm deep at the grip face back onto the tub floor, ending 22 mm from the
+  grip face (plan y 81.7) at 0.8 mm thick and 0.1 mm under the floor; the root's
+  outer edge sits on the tub's measured edge (`TUB_OUT_X` 3.53). The A16 loft's
+  own ~1 mm waist 2-6 mm out is deliberately left: holding the root section
+  longer made the loft bulge on the inner side. Print standing on the root as
+  before - the fairing tip is now the lowest face (use "place on face"), with
+  the root 5.3 mm up on supports, and a brim. Volume booleans between two
+  spline lofts failed silently here (union smaller than either part); check a
+  union's volume before trusting it.
+- Controller #1 keeps its A16 grips. Swapping to G2 is two screws and fully
+  reversible, but do not change #1 without asking.
+
+**The stand (`make_stand.py`, ST1)** holds four controllers upright on their
+handle edges, sticks facing front, in a row at 61 mm pitch; 100 × 235 × 80 mm,
+one print on the Core One. Cradle 43.6 mm (body 42.6 at the handle edge + 0.5
+per side); 5 mm front lip on the panel (below the OK button and stick holes),
+18 mm back lip on the pod, 18 mm wide so it clears the next controller's caps;
+floor 62 mm up so the handle tips hang 10 mm above the table. Stick caps are not
+in the CAD: modelled as 24 mm dia, 13.65 mm proud (56.25 overall, measured);
+the back lip clears caps up to 28 mm. Checked against four full controllers
+(both grip versions): no overlaps. Not yet printed.
 
 **The `.3mf` and `.bgcode` files in `geometry/` are the exception, and they are
 not reproducible.** They carry plate layout, orientation, supports and the
@@ -330,9 +362,11 @@ state — treat the split as a sandbox, not a permanent fork.
 | `Controller_Config.h` | Authoritative pin map and both constant sets (`ESP_*`, `ADS_*`) |
 | `Controller_Bench/` | Divider calibration (`vslope`/`voff`). Its stick calibration writes `cal`, so it is valid only for the first controller; most of the rest is now in the firmware's Diagnostics menu |
 | `Controller_Tilt/` | Tilt-steering fork: GY-521 under the ADS1115, engaged by the right index switch. Run-time detection, so it is safe on a board with no sensor. Its own `README.md` and `docs/gy521-stack.svg` |
-| `cad/make_a16.py` | The tub, grips, main plate and screen bezel. Holds the constants every other script reads, and `TUB_REV` for the tub's engraving and export name |
+| `cad/make_a16.py` | The tub, A16 grips, main plate and screen bezel. Holds the constants every other script reads, and `TUB_REV` for the tub's engraving and export name |
+| `cad/make_grip_g2.py` | G2 grips: filled tab notch, underside fairing onto the tub floor, root matched to the tub edge. Imports `make_a16.py` |
 | `cad/make_jig.py` | Assembly platform (currently J5): the tub without walls, boards on locating pins. Generated from `make_a16.py`'s own constants, so every seat matches the tub by construction — tub pads and pedestals propagate automatically |
-| `cad/make_pod7.py` | TPOD7 trigger pod: wider spine, wire retaining clips |
+| `cad/make_pod7.py` | Trigger pod, now TPOD15: connector pocket for a 3-pin 1.25 mm pair (switch grounds shared in the pod), enlarged keepers with 0.2 mm side clearance; wire clips and channels removed (TPOD12-13) |
+| `cad/make_stand.py` | ST1 table stand for four controllers |
 | `docs/wiring-chart.md` | Wire-by-wire chart, MiniKit landings and cut list, with `docs/diagrams/*.svg` |
 | `docs/wiring-chart.html` | The same chart as the rendered page — the reliable view if the SVGs look unstyled |
 | `docs/state-of-play.md` | Where the build had got to |
