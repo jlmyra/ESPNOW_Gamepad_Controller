@@ -1040,8 +1040,26 @@ void drawConnect() {
 
   display.setFont(u8g2_font_7x14B_tf);
   display.drawStr(0, 12, "Connect");
+  int titleW = display.getStrWidth("Connect");
   display.setFont(u8g2_font_6x10_tf);
-  if (n > 0) display.drawStr(128 - display.getStrWidth("OK=select"), 11, "OK=select");
+  int okX = 128 - display.getStrWidth("OK");
+  if (n > 0) display.drawStr(okX, 11, "OK");
+
+  // Controller battery, centred between the title and "OK", so the charge is
+  // known before choosing a car.  Inverted below VBAT_LOW_V; "USB" when no
+  // pack is detected (powered from USB only).
+  char vb[8];
+  bool low = txBattery > 1.0 && txBattery < VBAT_LOW_V;
+  if (txBattery > 1.0) snprintf(vb, sizeof(vb), "%.2fV", txBattery);
+  else                 snprintf(vb, sizeof(vb), "USB");
+  int vw = display.getStrWidth(vb);
+  int vx = titleW + (okX - titleW - vw) / 2;
+  if (low) {
+    display.drawBox(vx - 2, 2, vw + 4, 11);
+    display.setDrawColor(0);
+  }
+  display.drawStr(vx, 11, vb);
+  display.setDrawColor(1);
   display.drawHLine(0, 15, 128);
 
   if (n == 0) {
