@@ -82,6 +82,8 @@ bool  tiltEngaged  = false;   // engage button held right now
 float tiltRoll = 0, tiltPitch = 0;                // filtered, degrees
 float tiltRollNeutral = 0, tiltPitchNeutral = 0;  // captured on engage
 int16_t tiltA[3] = {0, 0, 0}, tiltG[3] = {0, 0, 0};
+float tiltDt = 0;               // last filter step, s (shown in Diagnostics)
+float tiltRollRate = 0;         // steering-axis rate the filter used, deg/s
 uint32_t tiltLastUs = 0;
 
 // Set to one of the two sets in Controller_Config.h once stickSource is known,
@@ -402,10 +404,15 @@ bool probeGyro() {
   return who == MPU6050_WHOAMI;
 }
 
+const float GYRO_LSB_PER_DPS = 32.8f;   // counts per deg/s at +/-1000 (GYRO_CONFIG 0x10)
+
 bool gyroBegin() {
   if (!mpuWrite(0x6B, 0x00)) return false;   // PWR_MGMT_1: wake, internal osc
   delay(10);
-  if (!mpuWrite(0x1B, 0x00)) return false;   // GYRO_CONFIG   +/-250 deg/s
+  // GYRO_CONFIG +/-1000 deg/s.  At +/-250 a wrist snapping back to level
+  // clipped the gyro, the filter under-counted the return, and gravity had to
+  // walk the last few degrees home - steering lingered off-centre for seconds.
+  if (!mpuWrite(0x1B, 0x10)) return false;
   if (!mpuWrite(0x1C, 0x00)) return false;   // ACCEL_CONFIG  +/-2 g
   if (!mpuWrite(0x1A, 0x03)) return false;   // DLPF 44 Hz - a wrist is slow
   tiltLastUs = micros();
@@ -432,15 +439,38 @@ void tiltUpdate() {
   if (dt <= 0 || dt > 0.25f) dt = TX_INTERVAL_MS / 1000.0f;   // first pass, or a stall
 
   float ax = tiltA[0], ay = tiltA[1], az = tiltA[2];
-  float rollAcc  = atan2f(ay, az) * 57.2957795f;
+
+  // ROLL = steering, measured so it does not matter how far the controller is
+  // tilted back toward you.  Steering turns it about a horizontal axis pointing
+  // away from you; the chip's Y (left-right) axis stays square to that axis,
+  // so the angle Y makes with level IS the steering angle at any hold.
+  //  - gravity: asin of the sideways component (atan2 form, same thing)
+  //  - gyro: rate about that horizontal forward axis, f = Y x gravity, so the
+  //    X and Z gyro axes are blended by how far back it is held
+  // The old atan2(ay, az) and gyro-X-only assumed the controller flat.  Held
+  // tilted back they disagreed (gravity over-read, gyro under-read), and the
+  // filter spent its settling time walking between them: the slow return.
+  // Flat on the table this is exactly the old calculation.
+  float rollAcc = atan2f(ay, sqrtf(ax * ax + az * az)) * 57.2957795f;
+  float gxz = sqrtf(ax * ax + az * az);
+  float wx = tiltG[0] / GYRO_LSB_PER_DPS, wz = tiltG[2] / GYRO_LSB_PER_DPS;
+  float rollRate = (gxz > 0.2f * 16384.0f) ? (wx * az - wz * ax) / gxz
+                                           : wx;    // on its side: fall back
+
+  // Pitch is not used for steering unless TILT_STEER_FROM_PITCH; unchanged.
   float pitchAcc = atan2f(-ax, sqrtf(ay * ay + az * az)) * 57.2957795f;
-  float rollRate  = tiltG[0] / 131.0f;    // 131 counts per deg/s at +/-250
-  float pitchRate = tiltG[1] / 131.0f;
+  float pitchRate = tiltG[1] / GYRO_LSB_PER_DPS;
 
   // Gravity gives an absolute angle but answers every bump; the gyro is smooth
   // but drifts. Lean on the gyro across a step and let gravity pull it back.
-  tiltRoll  = TILT_ALPHA * (tiltRoll  + rollRate  * dt) + (1.0f - TILT_ALPHA) * rollAcc;
-  tiltPitch = TILT_ALPHA * (tiltPitch + pitchRate * dt) + (1.0f - TILT_ALPHA) * pitchAcc;
+  // The blend is set by a settling TIME, not a fixed weight per step: a per-
+  // step 0.98 meant ~1 s at 20 ms and ~2 s when the ADS1115 reads stretched
+  // the loop, so the steering crept back to centre.
+  float alpha = TILT_SETTLE_S / (TILT_SETTLE_S + dt);
+  tiltRoll  = alpha * (tiltRoll  + rollRate  * dt) + (1.0f - alpha) * rollAcc;
+  tiltPitch = alpha * (tiltPitch + pitchRate * dt) + (1.0f - alpha) * pitchAcc;
+  tiltDt = dt;
+  tiltRollRate = rollRate;
 
   bool want = pressed(PIN_TILT_ENGAGE);
   if (want && !tiltEngaged) {             // rising edge: here is neutral
@@ -463,7 +493,13 @@ uint8_t tiltSteerAxis() {
   a += (a > 0) ? -TILT_DEADBAND_DEG : TILT_DEADBAND_DEG;
 
   float span = TILT_FULL_DEG - TILT_DEADBAND_DEG;
-  int sv = (int)(a / span * 127.0f);
+  float x = constrain(a / span, -1.0f, 1.0f);
+
+  // Response curve, the usual RC expo: gentle for small tilts, the same full
+  // lock at TILT_FULL_DEG.  0 = linear.
+  x = (1.0f - TILT_EXPO) * x + TILT_EXPO * x * x * x;
+
+  int sv = (int)(x * 127.0f);
   return (uint8_t)(128 + constrain(sv, -127, 127));
 }
 
@@ -488,7 +524,10 @@ void readInputs() {
   // calibration and the on-screen bars all carry on unchanged - and the bar
   // shows the tilt steering live, which is how you tune the deadband.
   tiltUpdate();
-  if (tiltEngaged) in.axis[AX_LX] = tiltSteerAxis();
+  // The car steers from roll = the RIGHT stick X (ESPNOW_Receiver: ctrl.rx =
+  // pkt.roll).  Until 16 Dec 2026 this wrote AX_LX (yaw), which the car ignores,
+  // so tilt did nothing on a car although Diagnostics showed it working.
+  if (tiltEngaged) in.axis[AX_RX] = tiltSteerAxis();
 }
 
 // ============================================================================
@@ -996,6 +1035,13 @@ void drawMain() {
     display.drawStr(91, 37, "TURBO");
     display.setDrawColor(1);
   }
+  // Tilt has the steering while the engage switch is held
+  if (tiltEngaged && screen == SCR_MAIN) {
+    display.drawBox(57, 28, 27, 11);
+    display.setDrawColor(0);
+    display.drawStr(59, 37, "TILT");
+    display.setDrawColor(1);
+  }
 
   // Bars show what is being sent (or the most important warning)
   drawCentreBar(40, "THR", txData.throttle);
@@ -1273,8 +1319,12 @@ void drawScreen() {
       snprintf(b, sizeof(b), "g %+.2f %+.2f %+.2f",
                tiltA[0] / 16384.0f, tiltA[1] / 16384.0f, tiltA[2] / 16384.0f);
       if (tiltEngaged) snprintf(c, sizeof(c), "ENGAGED  steer %3d", tiltSteerAxis());
-      else             snprintf(c, sizeof(c), "hold IDX-R to engage");
-      drawText("Tilt sensor", a, b, c, "OK = back");
+      // Gyro rates show whether the gyro is pulling its weight: they should
+      // swing to hundreds of deg/s on a snap.  The step time is the loop.
+      else             snprintf(c, sizeof(c), "gyr%+4.0f%+4.0f %2dms",
+                                tiltRollRate, tiltG[1] / GYRO_LSB_PER_DPS,
+                                (int)(tiltDt * 1000.0f + 0.5f));
+      drawText("Tilt sensor", a, b, c, "IDX-R engage OK=back");
       break;
     }
 
@@ -1393,9 +1443,9 @@ void setup() {
     Serial.println("Tilt: GY-521 at 0x68. Hold the right index switch to steer by tilt.");
   } else if (gyroExpected) {
     Serial.println("Tilt: this controller has run with a GY-521 and it is not");
-    Serial.println("answering now. Steering stays on the left stick.");
+    Serial.println("answering now. Steering stays on the right stick.");
   } else {
-    Serial.println("Tilt: no GY-521 fitted, steering on the left stick");
+    Serial.println("Tilt: no GY-521 fitted, steering on the right stick");
   }
 
   display.clearBuffer();

@@ -234,7 +234,7 @@ state — treat the split as a sandbox, not a permanent fork.
   being held as neutral, so posture does not matter and a controller set down
   cannot steer. Holding it still sets `SW_SHOULDER_R` in the packet, as it does
   in the main firmware.
-- Tilt replaces `in.axis[AX_LX]` at the end of `readInputs()` and nothing else,
+- Tilt replaces `in.axis[AX_RX]` at the end of `readInputs()` and nothing else,
   so `buildPacket`, the calibration path and the on-screen bars are untouched —
   and the steering bar shows the tilt value live.
 - Detection mirrors `hasads` with a `hasgyro` key, **but the failure branch
@@ -252,9 +252,21 @@ state — treat the split as a sandbox, not a permanent fork.
 - Axis mapping is not hardcoded. Chip orientation varies between batches, so
   `TILT_STEER_FROM_PITCH` and `TILT_STEER_INVERT` are set at the bench from the
   diagnostic screen.
-- `TILT_DEADBAND_DEG` defaults to 3, wider than it looks like it should be: a
-  wrist at rest wanders far more than a thumb on a stick. The range beyond it
-  is rescaled so the first degree of real movement is not a jump.
+- `TILT_DEADBAND_DEG` 2 and `TILT_FULL_DEG` 10 (tuned on the car, 16 Dec 2026):
+  a wrist at rest wanders more than a thumb, and the range beyond the deadband
+  is rescaled so the first degree of real movement is not a jump. `TILT_EXPO`
+  (0 = linear) adds an RC-style response curve with the same full lock.
+- **Roll is measured for the controller as it is held, not flat.** Steering is
+  the angle the chip's Y (left-right) axis makes with level, and the gyro rate
+  is taken about the horizontal forward axis (Y x gravity, blending gyro X and
+  Z). The first version used `atan2(ay, az)` and gyro X alone, which assume
+  flat; held tilted back they disagreed (gravity over-read, gyro under-read)
+  and the filter crept between them, so steering took 2 s to return to centre.
+- **The filter settles by time,** `TILT_SETTLE_S` (0.4 s), not by a weight per
+  step: the old `TILT_ALPHA` 0.98 per step stretched with the loop. Gyro range
+  is +/-1000 deg/s. Diagnostics > Tilt sensor shows the steering-axis rate,
+  pitch rate and loop time (`gyr +12 -3 20ms`).
+- The main screen shows **TILT** (inverted) while engaged.
 
 ## Build and flash rules
 

@@ -48,9 +48,10 @@ Both live in `Controller_Config.h` under `TILT CONTROL`.
 
 | Setting | Default | What it does |
 |---|---|---|
-| `TILT_FULL_DEG` | 30.0 | Tilt from neutral that means full lock |
-| `TILT_DEADBAND_DEG` | 3.0 | Ignored either side of neutral |
-| `TILT_ALPHA` | 0.98 | Gyro weight per filter step |
+| `TILT_FULL_DEG` | 10.0 | Tilt from neutral that means full lock |
+| `TILT_DEADBAND_DEG` | 2.0 | Ignored either side of neutral |
+| `TILT_SETTLE_S` | 0.4 | Seconds for gravity to correct gyro drift; shorter = snappier return, more bump noise |
+| `TILT_EXPO` | 0.0 | Response curve, 0 = linear; 0.3-0.5 softens small tilts, same full lock |
 
 The deadband is deliberately wider than it looks like it should be. A wrist at
 rest wanders considerably more than a thumb resting on a stick, and the

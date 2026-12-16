@@ -140,9 +140,12 @@
 // matter how you happen to be sitting. SHOULDER_L is turbo on the car.
 #define PIN_TILT_ENGAGE      PIN_SHOULDER_R
 
-#define TILT_FULL_DEG        30.0f  // tilt from neutral that means full lock
-#define TILT_DEADBAND_DEG     3.0f  // ignored either side of neutral
-#define TILT_ALPHA           0.98f  // complementary filter, gyro weight per step
+#define TILT_FULL_DEG        10.0f  // tilt from neutral that means full lock
+#define TILT_DEADBAND_DEG     2.0f  // ignored either side of neutral
+#define TILT_SETTLE_S        0.4f   // s for gravity to correct the gyro's drift.
+                                    // Shorter = snappier return, more bump noise
+#define TILT_EXPO            0.0f   // response curve, 0 = linear .. 1 = strongest.
+                                    // 0.3-0.5: small tilts gentle, same full lock
 
 // Which filtered angle steers, and which way round. Both are settable at the
 // bench rather than by guesswork: open Diagnostics > Tilt sensor, hold the
