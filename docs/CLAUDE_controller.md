@@ -87,7 +87,10 @@ per side); 5 mm front lip on the panel (below the OK button and stick holes),
 floor 62 mm up so the handle tips hang 10 mm above the table. Stick caps are not
 in the CAD: modelled as 24 mm dia, 13.65 mm proud (56.25 overall, measured);
 the back lip clears caps up to 28 mm. Checked against four full controllers
-(both grip versions): no overlaps. Not yet printed.
+(both grip versions): no overlaps. Printed and in use (15 Dec 2026): it holds
+four controllers as designed. Print at low infill (5-8 % gyroid). `HOLLOW = True`
+builds ST2, a 4 mm-walled hollow spine; it saved only ~10 % filament and printed
+slower, so ST1 stays the default.
 
 **The `.3mf` and `.bgcode` files in `geometry/` are the exception, and they are
 not reproducible.** They carry plate layout, orientation, supports and the

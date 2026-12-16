@@ -25,7 +25,8 @@ import cadquery as cq
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else "out"
 os.makedirs(OUT, exist_ok=True)
-REV = "ST1"
+HOLLOW = False   # ST1 (printed, in use).  True = ST2, see below
+REV = "ST2" if HOLLOW else "ST1"
 
 N = 4                  # controllers
 BODY = 42.6            # controller thickness at the handle edge
@@ -45,6 +46,13 @@ BASE_X0, BASE_X1, BASE_T = 20.0, 120.0, 4.0  # foot plate; handle tips clear it 
 BASE_R = 6.0
 WIN_W, WIN_H, WIN_Z0 = 36.0, 34.0, 12.0      # lightening windows through the spine
 BED = (250.0, 220.0)
+# ST2 (HOLLOW = True): hollow spine.  Walls, deck, ends and cross ribs all WALL
+# thick, matching the 4 mm end lips.  Sliced, it saved only ~10 % filament and
+# took a minute longer than ST1 at low infill - 4 mm walls are ~9 perimeters
+# each, and every cavity face adds solid layers - so ST1 is the default.  The cavity ceiling is chamfered at 45 deg so the deck
+# bridges only CAV_BRIDGE mm, and a 4 mm rib sits in each trough between cradles.
+WALL = 4.0
+CAV_CHAMFER = 12.0
 
 
 def bx(x0, x1, y0, y1, z0, z1):
@@ -77,6 +85,15 @@ for i in range(N):
            .edges("|X").fillet(8).translate((SPINE_X0 - 1, 0, 0)))
     stand = stand.cut(win)
 
+# ST2 only: hollow the spine into bays split by ribs midway between cradles
+CAV_BRIDGE = (SPINE_X1 - SPINE_X0) - 2 * WALL - 2 * CAV_CHAMFER
+ribs = [slot_y(i) + SLOT + (PITCH - SLOT) / 2 for i in range(N - 1)]
+edges = [WALL] + [r for y in ribs for r in (y - WALL / 2, y + WALL / 2)] + [LEN - WALL]
+for y0, y1 in (zip(edges[::2], edges[1::2]) if HOLLOW else ()):
+    cav = (bx(SPINE_X0 + WALL, SPINE_X1 - WALL, y0, y1, BASE_T, H - WALL)
+           .edges("|Y and >Z").chamfer(CAV_CHAMFER))
+    stand = stand.cut(cav)
+
 
 def placements():
     """controller-model -> stand transforms, as (x, Y, z) -> (x, Yc0 - z, Y + 87 + H)."""
@@ -85,6 +102,8 @@ def placements():
 
 if __name__ == "__main__":
     bb = stand.val().BoundingBox()
+    if HOLLOW:
+        print(f"deck bridge {CAV_BRIDGE:.0f} mm")
     print(f"{REV}: {bb.xlen:.1f} x {bb.ylen:.1f} x {bb.zlen:.1f} mm, vol {stand.val().Volume()/1000:.0f} cm3")
     print("fits bed" if max(bb.xlen, bb.ylen) <= BED[0] and min(bb.xlen, bb.ylen) <= BED[1] else "TOO BIG for one print")
     cq.exporters.export(stand, os.path.join(OUT, f"{REV}_stand_x{N}.stl"), tolerance=0.02, angularTolerance=0.1)

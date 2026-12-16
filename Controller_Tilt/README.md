@@ -82,6 +82,7 @@ channels.
 
 ## Status
 
-Not yet compiled or run on hardware. There is no `arduino-cli` on the machine
-this was written from, so it has been checked by reading rather than building.
-Expect to fix something on the first compile.
+Compiled and running on the second controller (15 Dec 2026). It finds the GY-521
+at boot, and Diagnostics → Tilt sensor shows live, sensible roll, pitch and
+gravity (about +0.97 g on z with the controller flat). Check the steering
+direction on a car and set `TILT_STEER_INVERT` if it is backwards.
