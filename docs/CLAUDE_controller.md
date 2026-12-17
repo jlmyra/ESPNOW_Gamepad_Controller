@@ -150,6 +150,9 @@ Adafruit bq25185 3.3 V buck charger (#6092), 1S LiPo, SS12F15G5 slide switch.
 ESP32's own converter. The second reads them through an ADS1115 on the I2C bus
 and leaves GPIO 34–39 unconnected. One build serves both; see *Stick input*.
 
+**Connect screen header:** `Connect  3.95V  OK` - the controller battery, inverted
+below `VBAT_LOW_V`, `USB` when no pack is detected; `OK` only once a car is listed.
+
 **Gamepad pin map** (authoritative copy is `Controller_Config.h`):
 
 | Function | GPIO | Function | GPIO |
@@ -234,7 +237,11 @@ state — treat the split as a sandbox, not a permanent fork.
   being held as neutral, so posture does not matter and a controller set down
   cannot steer. Holding it still sets `SW_SHOULDER_R` in the packet, as it does
   in the main firmware.
-- Tilt replaces `in.axis[AX_RX]` at the end of `readInputs()` and nothing else,
+- **Status: working on the car** (16 Dec 2026), response on a par with the stick.
+- Tilt replaces `in.axis[AX_RX]` - the right stick X, which the car steers from
+  (`ctrl.rx = pkt.roll`) - at the end of `readInputs()` and nothing else. The
+  first version wrote `AX_LX` (yaw), which the car ignores: Diagnostics showed
+  tilt working while the car never steered.
   so `buildPacket`, the calibration path and the on-screen bars are untouched —
   and the steering bar shows the tilt value live.
 - Detection mirrors `hasads` with a `hasgyro` key, **but the failure branch
@@ -295,8 +302,15 @@ state — treat the split as a sandbox, not a permanent fork.
   encodes nothing about the real divider and comes out near half the right
   slope. Expect a slope around 0.002; controller #1 measured
   `pack = 0.001985 × mV + 0.0345`.
-- **Switch the controller off before plugging in the MiniKit's USB.** Otherwise
-  the charger's 3.3 V buck and the MiniKit's own regulator both drive the rail.
+- **Switch the controller off before plugging in the MiniKit's USB** - better,
+  unplug the battery. Otherwise the charger's 3.3 V buck and the MiniKit's own
+  regulator both drive the rail. The second controller's first charger died
+  (3V pad 1.2 V loaded, 0.17 V unloaded, EN high, BAT 4 V); back-feed is the
+  suspect, not proven.
+- **Tin stranded wire before soldering it to the charger's pads.** On the
+  replacement, one strand bridged BAT and 3V: the "3.3 V" rail sat at 4.0 V
+  (over the ESP32's 3.6 V limit) and the slide switch appeared dead because EN
+  was being bypassed. Check BAT, 3V and EN under a magnifier after soldering.
 - **Meter the slide switch, don't trust the legend.** Centre lug to the
   charger's EN pad; whichever outer lug the knob selects at OFF goes to ground.
   Which one that is depends on how the switch sits in the back wall.

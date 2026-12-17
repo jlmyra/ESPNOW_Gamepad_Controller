@@ -17,8 +17,8 @@ The repository root **is** the Arduino sketch folder — open this folder in the
 | `Controller_Config.h` | Pins, display type, battery divider, car-list settings |
 | `ESPNOW_Packets.h` | Packet format; identical copy in the car sketch |
 | `Controller_Bench/` | Separate sketch for the battery-divider calibration. Stick calibration and the hardware checks now live in the firmware's own Diagnostics menu |
-| `Controller_Tilt/` | Fork of the main sketch that steers by tilting a GY-521. Kept separate so experimental code stays out of the firmware both controllers rely on; the sensor is found at run time, so it also runs on a board without one |
-| `cad/` | CadQuery sources for every printed part: `make_a16.py` (tub, grips, main plate, bezel), `make_jig.py` (assembly platform), `make_pod7.py` (TPOD7 trigger pod) |
+| `Controller_Tilt/` | Fork of the main sketch that steers by tilting a GY-521. Working on the car; kept separate until it is folded back in. The sensor is found at run time, so it also runs on a board without one |
+| `cad/` | CadQuery sources for every printed part: `make_a16.py` (tub, A16 grips, main plate, bezel), `make_grip_g2.py` (G2 grips: filled notch, underside fairing), `make_jig.py` (assembly platform), `make_pod7.py` (trigger pod, now TPOD15), `make_stand.py` (ST1 desk stand for four controllers) |
 | `docs/` | `wiring-chart.md` and `.html` with `diagrams/*.svg`, plus the project notes |
 | `geometry/` | Generated STLs and the Prusa `.3mf` / `.bgcode` files. Not in git |
 
@@ -49,13 +49,31 @@ converter later fails to answer on that board, the sketch reports a fault and ho
 every axis centred instead of falling back to GPIO 34-39 — unconnected on that board,
 and a floating input-only pin can map to full throttle.
 
-## Tilt steering (experimental)
+## Tilt steering
 
 `Controller_Tilt/` is a fork of the main sketch that steers by rolling the
-controller, reading a GY-521 (MPU-6050) stacked under the ADS1115 on a 4-pin
-header. Hold the right index switch to engage; release and the stick has it
-back. Pressing captures the attitude you are already holding as neutral, so it
-does not matter how you are sitting and a controller set down cannot steer.
+controller like a steering wheel, reading a GY-521 (MPU-6050) stacked under the
+ADS1115 on a 4-pin header. It is running on the second controller and drives
+the cars (December 2026); response is on a par with the stick.
+
+- **Hold the right index switch** to steer by tilt; release and the right stick
+  has the steering back. Pressing captures the attitude you are already holding
+  as neutral, so it does not matter how you are sitting and a controller set
+  down cannot steer.
+- **TILT** shows inverted on the main screen while it is engaged, and the
+  steering bar shows the tilt value live.
+- It works at any holding angle: steering is measured as the turn about a level
+  forward axis, so holding the controller flat or tilted back toward you gives
+  the same response.
+- Tuning is in `Controller_Tilt/Controller_Config.h`:
+
+| Setting | Default | Effect |
+|---|---|---|
+| `TILT_FULL_DEG` | 10 | Tilt from neutral for full lock. Smaller = quicker |
+| `TILT_DEADBAND_DEG` | 2 | Ignored either side of neutral |
+| `TILT_EXPO` | 0 | Response curve. 0.3-0.5 softens small corrections, same full lock |
+| `TILT_SETTLE_S` | 0.4 | How fast gravity corrects gyro drift. Raise toward 0.6 if bumps make it twitch |
+| `TILT_STEER_INVERT` / `_FROM_PITCH` | 0 / 0 | Set at the bench if it steers backwards or on the wrong axis |
 
 It is a separate folder rather than a branch so both sketches stay on disk at
 once, and a sandbox rather than a permanent split: the sensor is found at run
@@ -109,6 +127,7 @@ is still open on the bench.
 | Buzzer test | The info, warn and urgent tones in turn. OK plays them again |
 | Battery | The pin in millivolts, the voltage shown on the main screen, and the stored `vslope`/`voff` or the divider values in use |
 | Controller MAC | This controller's address and the car it sends to |
+| Tilt sensor | `Controller_Tilt` only: filtered roll and pitch, gravity per axis, steering-axis and pitch rates with the loop time, and ENGAGED with the steering value while the right index switch is held |
 
 Every screen other than the main one transmits neutral, so nothing here can move a car.
 
@@ -130,6 +149,9 @@ two buttons and a stick make a poor keyboard for typing a measured voltage.
 
 - The controller always starts on the **Connect** screen. Each car that is switched on
   announces its name once a second, and the screen lists the cars it hears.
+- The Connect header shows the **controller's battery voltage**, so the charge is known
+  before choosing a car. It is inverted below 3.50 V and reads `USB` when no pack is
+  detected.
 - Right stick up/down moves the highlight; **OK** connects. Each row shows the signal
   strength, `in use` (another controller is driving it) or `yours`.
 - A car marked `in use` cannot be selected (double beep). It becomes free 3 seconds
