@@ -1,4 +1,4 @@
-# Generated geometry - rebuild with cad/make_a16.py, make_jig.py, make_pod7.py
+# Generated geometry - rebuild with the scripts in cad/, cad/original_tub/, cad/narrow_tub/
 geometry/
 out/
 *.stl

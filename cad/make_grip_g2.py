@@ -26,7 +26,9 @@ Replaces A16_grip_40deg_L/R.  The tub is unchanged: same tab, same screw.
    Print standing on the root as before: the skirt tip now touches the bed and
    the root face sits FAIR_LEN up on supports.
 
-Usage:  python3 make_grip_g2.py <out_dir>
+Usage:  python3 make_grip_g2.py <out_dir> [drop_deg]     (default: make_a16's DROP, 40)
+  Original tub (A19), 30 deg, no skirt:  G2_FAIR_END=87 G2_FACE_DEPTH=none python3 make_grip_g2.py out 30
+  Narrow tub (A20), 30 deg:  G2_CONSTS=<a20 out>/consts_A20.json python3 make_grip_g2.py out 30
 """
 import json
 import math
@@ -37,6 +39,7 @@ import numpy as np
 import cadquery as cq
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else "out"
+DROP_ARG = float(sys.argv[2]) if len(sys.argv) > 2 else None   # grip drop angle, deg (A16: 40)
 os.makedirs(OUT, exist_ok=True)
 
 if os.environ.get("G2_CONSTS"):                 # fast path for development
@@ -45,9 +48,11 @@ if os.environ.get("G2_CONSTS"):                 # fast path for development
     TAB_W, TAB_H, TAB_L, FIT = _c["TAB_W"], _c["TAB_H"], _c["TAB_L"], _c["FIT"]
     SCREW_FROM_JOINT = _c["SCREW_FROM_JOINT"]
     GRIP_TILT, GRIP_REACH, DROP = _c["GRIP_TILT"], _c["GRIP_REACH"], _c["DROP"]
+    _TUB_OUT_X, _NO_SKIRT = _c.get("TUB_OUT_X"), _c.get("NO_SKIRT", False)   # written by make_a20.py
 else:
     sys.argv = [sys.argv[0], OUT]
     os.environ["A6_NO_EXPORT"] = "1"
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "original_tub"))
     import make_a16 as a
     T, J, tabs, roots = a.T, a.J, a.tabs, a.roots
     TAB_W, TAB_H, TAB_L, FIT = a.TAB_W, a.TAB_H, a.TAB_L, a.FIT
@@ -56,6 +61,10 @@ else:
 
 CX = 70.0
 GRIP_REV = "G2"
+if DROP_ARG is not None:
+    DROP = DROP_ARG
+_fd = os.environ.get("G2_FACE_DEPTH")
+_fm = os.environ.get("G2_MEET")
 
 # --- joint ---------------------------------------------------------------
 TUB_OUT_X = 3.53     # tub outer edge at the joint (measured on the A19 tub solid)
@@ -76,6 +85,19 @@ FAIR_N = 3.0         # cross-section squareness (the grip's underside is ~3)
 FAIR_LEN = J - FAIR_END
 INSET = 0.3          # where it is not pushed, the station sits this far inside the grip
 PUSH_H = 7.0        # height over which the push fades out up the sides
+if _fd is not None:
+    FACE_DEPTH = None if _fd.lower() == "none" else float(_fd)
+if _fm is not None:
+    FAIR_MEET = float(_fm)
+if os.environ.get("G2_CONSTS") and _TUB_OUT_X is not None:   # the tub's own constants file
+    TUB_OUT_X = _TUB_OUT_X
+if os.environ.get("G2_CONSTS") and _NO_SKIRT:
+    FAIR_END = J
+    FACE_DEPTH = None     # no skirt: just restore the A16 surface over the notch
+if os.environ.get("G2_TUB_OUT_X"):          # a different tub (e.g. the FIT1 shell)
+    TUB_OUT_X = float(os.environ["G2_TUB_OUT_X"])
+if os.environ.get("G2_FAIR_END"):           # = J: no skirt onto the tub; root
+    FAIR_END = float(os.environ["G2_FAIR_END"])   # face stays flat, prints unsupported
 ACCESS_D = 6.6       # screwdriver / head access to the tab screw
 
 
@@ -194,7 +216,8 @@ def make_grip_g2():
     # centreline the fairing must land on, tangentially
     z1 = underside(m, xc, FAIR_MEET)
     s1 = (underside(m, xc, FAIR_MEET + 0.5) - underside(m, xc, FAIR_MEET - 0.5)) / 1.0
-    z0, s0, L = -(FAIR_GAP + FAIR_TIP), 0.0, FAIR_MEET - FAIR_END
+    SKIRT = FAIR_END < J - 0.01
+    z0, s0, L = (-(FAIR_GAP + FAIR_TIP) if SKIRT else 0.0), 0.0, FAIR_MEET - FAIR_END
 
     from scipy.interpolate import CubicHermiteSpline
     if FACE_DEPTH is None:
@@ -229,7 +252,8 @@ def make_grip_g2():
     def push_at(py):
         P = root_poly if py <= J + 0.05 else grip_poly(py)
         return P.bounds[1] - float(zf(py))
-    stations = list(np.linspace(FAIR_END, J, 5)) + list(np.arange(J + 1.5, FAIR_MEET - 0.01, 1.5))
+    stations = ((list(np.linspace(FAIR_END, J, 5)) if SKIRT else [J + 0.3])
+                + list(np.arange(J + 1.5, FAIR_MEET - 0.01, 1.5)))
     secs = [station(py, max(0.0, push_at(py))) for py in stations]
     secs.append(station(FAIR_MEET, -0.3))             # end buried just inside the grip
     fair = cq.Workplane("XY").add(cq.Solid.makeLoft(secs, ruled=False))
@@ -266,7 +290,7 @@ def export_stl(shape, path):
 
 if __name__ == "__main__":
     print(f"fairing lands at plan y {FAIR_MEET}: z {info['z_meet']:.2f}, slope {info['slope_meet']:.3f}")
-    for nm, g in ((f"{GRIP_REV}_grip_40deg_L", grip_L), (f"{GRIP_REV}_grip_40deg_R", grip_R)):
+    for nm, g in ((f"{GRIP_REV}_grip_{DROP:.0f}deg_L", grip_L), (f"{GRIP_REV}_grip_{DROP:.0f}deg_R", grip_R)):
         export_stl(g, os.path.join(OUT, nm + ".stl"))
         cq.exporters.export(g, os.path.join(OUT, nm + ".step"))
         print("wrote", nm)

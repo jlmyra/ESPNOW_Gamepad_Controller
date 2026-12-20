@@ -1,5 +1,12 @@
 #!/usr/bin/env python3
-"""J1 - wiring and assembly platform for the A16 controller.
+"""J6 - wiring and assembly platform for the A20 controller (narrow tub).
+
+J6: as J5, built from make_a20.  The GY-521 pins move to its floor pedestals
+in the left wing (full height now - nothing rides on it).  The ADS1115 has no
+holes on the floor, so the jig keeps a stub of the tub's right wall with its
+two pads, the M2 pilot and the corner post, and the ADS screws on as in the tub.
+
+J1 - wiring and assembly platform for the A16 controller.
 
 Every mounting feature comes out of make_a16.py's own geometry rather than
 being redrawn, so a harness built on this jig fits the tub by construction:
@@ -21,13 +28,13 @@ open board is shorter than the path the wire has to take in the tub.
 import os
 import sys
 
-OUT = "/home/claude/a16/out"
+OUT = sys.argv[1] if len(sys.argv) > 1 else "out"
 os.makedirs(OUT, exist_ok=True)
 
 import cadquery as cq
 # make_a16 takes its output directory from argv[1] as it is imported.
 sys.argv = [sys.argv[0], OUT]
-import make_a16 as a
+import make_a20 as a
 
 W, T, PL, B, CX = a.W, a.T, a.PL, a.B, a.CX
 cyl, bx = a.cyl, a.bx
@@ -68,9 +75,8 @@ for hx in (a.CHG_X - 13.97 / 2, a.CHG_X + 13.97 / 2):
 # A18: the ADS no longer stands on posts - it rides a 4-pin header on the
 # GY-521 below it, so the jig locates the GY-521 and the ADS follows.  Pinning
 # the old ADS holes would also foul the GY-521 board, which reaches x 110.5.
-for dx in (-a.GY_HOLE_DX / 2, a.GY_HOLE_DX / 2):          # GY-521, carries the ADS
-    MOUNTS.append((a.GY_CX + dx, a.GY_HOLE_Y, a.GY_SEAT_Z, PIN_D[2.2]))
-    PIN_H_BY_XY[(round(a.GY_CX + dx, 2), round(a.GY_HOLE_Y, 2))] = PIN_H_SHORT
+for dy in (-a.GY_HOLE_DX / 2, a.GY_HOLE_DX / 2):          # J6: GY-521 on the left-wing floor
+    MOUNTS.append((a.GY_HOLE_X, a.GY_CY + dy, a.GY_SEAT_Z, PIN_D[2.2]))
 
 def bbox(wp, name):
     sols = wp.solids().vals()
@@ -108,6 +114,18 @@ for s in keep:
     print(f"    keep: x {b.xmin:7.1f}..{b.xmax:6.1f}  z {b.zmin:6.1f}..{b.zmax:5.1f}"
           f"  vol {s.Volume()/1000:7.2f} cm3")
 pieces += keep
+
+# J6: stub of the right wall carrying the ADS pads and the corner post.  Band
+# from 3 mm outside the inner wall face to 7 mm inside it, plan y 52-90, up to
+# the top of the board.
+import numpy as np
+_q = [a.ADS_A + a.ADS_D * -6 + a.ADS_N * -3.5, a.ADS_A + a.ADS_D * (a.ADS_LEN + 6) + a.ADS_N * -3.5,
+      a.ADS_A + a.ADS_D * (a.ADS_LEN + 6) + a.ADS_N * 7.0, a.ADS_A + a.ADS_D * -6 + a.ADS_N * 7.0]
+_band = cq.Workplane("XY").polyline([(p[0], -p[1]) for p in _q]).close().extrude(W + 17.27 + 1.0)
+_stub = a.tub.intersect(_band).solids().vals()
+_stub = max(_stub, key=lambda s: s.Volume())
+print(f"ADS wall stub: vol {_stub.Volume()/1000:.2f} cm3")
+pieces.append(_stub)
 
 # ---------------------------------------------------------------------------
 # 2. Base plate and rear extension
@@ -230,5 +248,5 @@ def export_stl(shape, path):
 
 
 if __name__ == "__main__":
-    cq.exporters.export(jig, f"{OUT}/J5_assembly_platform.step")
-    print("exported, watertight", export_stl(jig, f"{OUT}/J5_assembly_platform.stl"))
+    cq.exporters.export(jig, f"{OUT}/J6_assembly_platform.step")
+    print("exported, watertight", export_stl(jig, f"{OUT}/J6_assembly_platform.stl"))

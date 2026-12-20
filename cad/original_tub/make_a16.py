@@ -92,6 +92,9 @@ J = S + 21.0               # grip joint line
 # this, so bumping it here is the whole job - which is why the floor said A16
 # on the A17 and A18 prints, where it was a hardcoded string.
 TUB_REV = "A19"
+# Plate and bezel revision.  L2 = stick holes centred on the sticks and the
+# bezel lip notched round the domes (the A16 names before that).
+LID_REV = "L2"
 
 HW_LEFT, HW_RIGHT = 12.25, 14.5        # stick centre to board edges (label side = right)
 HW_TOP, HW_PINS = 16.5, 17.25          # stick centre to the far edge / the pin edge (pins toward grips)
@@ -106,7 +109,10 @@ DOME_PROUD = 3.0
 T = B + DOME_TOP - DOME_PROUD          # deck (plate top)
 STICK_HOLE = 23.5          # A13: finished opening at the plate's top face (was 29.5)
 STICK_HOLE_LOW = 26.5      # A13: bore at the plate's underside, to clear the dome skirt
-STICK_HOLE_DY = 0.75       # A13: plate hole this far toward the far wall
+BEZEL_DOME_R = 14.25       # L2: bezel lip cleared to this radius round each stick axis
+STICK_HOLE_DY = -0.05      # L2: plate hole this far toward the far wall.  Was 0.75 (A13);
+                           # the built controller measured the stick 0.8 mm nearer the
+                           # handles than the hole (11.2 / 9.6 mm gaps), so -0.05 = centred
 # The thumbstick dome is a separate moulded part - spherical skirt, neck, cap -
 # that pulls off the gimbal shaft.  Its skirt is ~26.0 mm at the base (+/- 0.1,
 # and not perfectly round), and the base sits about 8 mm below the plate's top
@@ -650,10 +656,12 @@ for sx, sy in STICKS:
                           cq.Vector(hx, -hy, T - PL), cq.Vector(0, 0, 1))))
     hole = hole.union(cyl(hx, hy, STICK_HOLE_LOW, T - 10, T - PL + 0.01))
     plate = plate.cut(hole)
-    # A16: the bezel's lower lip is a 1.5 mm rail at z 21.60-23.10.  The dome
-    # is through it by plan y 54.5, so the notch cannot go; but it was sized
-    # for the old 29.5 hole and is 1.3 mm deeper than it needs to be.
-    bezel = bezel.cut(hole.intersect(bx(-60, 200, 53.8, 130, -20, 45)))
+    # L2: notch the bezel's lower lip (a 1.5 mm rail at z 21.60-23.10, ending at
+    # plan y 53.75) round the dome, centred on the STICK, not the hole.  The old
+    # cut intersected the hole with a box starting at y 53.8 - past the lip - so
+    # it removed nothing, and on the built controller the dome rubbed the lip.
+    # Lip edge was 12.25 from the stick axis; now BEZEL_DOME_R.
+    bezel = bezel.cut(cyl(sx, sy, 2 * BEZEL_DOME_R, T - 10, T - PL + 1.55))
 for tx, ty in TACT:
     hole = cyl(tx, ty, TACT_HOLE, T - 10, T + 5)
     plate = plate.cut(hole)
@@ -880,7 +888,7 @@ if __name__ == "__main__" and not os.environ.get("A6_NO_EXPORT"):
             if m.is_watertight and m.is_winding_consistent:
                 m.export(path); return
         print("WARNING: open STL", path)
-    parts = {f"{TUB_REV}_tub": tub, "A16_main_plate": plate, "A16_screen_bezel": bezel,
+    parts = {f"{TUB_REV}_tub": tub, f"{LID_REV}_main_plate": plate, f"{LID_REV}_screen_bezel": bezel,
              "A16_grip_40deg_L": grip_L, "A16_grip_40deg_R": grip_R}
     # slide_ret removed: rocker switch is self-retaining (no separate retainer part)
     for name, p in parts.items():
@@ -889,6 +897,6 @@ if __name__ == "__main__" and not os.environ.get("A6_NO_EXPORT"):
         cq.exporters.export(p, f"{OUT}/{name}.step")
         export_stl(p, f"{OUT}/{name}.stl")
     asm = cq.Assembly()
-    for name in (f"{TUB_REV}_tub", "A16_main_plate", "A16_screen_bezel", "A16_grip_40deg_L", "A16_grip_40deg_R"):
+    for name in (f"{TUB_REV}_tub", f"{LID_REV}_main_plate", f"{LID_REV}_screen_bezel", "A16_grip_40deg_L", "A16_grip_40deg_R"):
         asm.add(parts[name], name=name)
     asm.export(f"{OUT}/A16_assembly.step")

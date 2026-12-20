@@ -5,7 +5,8 @@ packet as the MultiWii drone transmitters, so the drone can be added later as a
 second profile. This version drives **cars only**.
 
 Firmware and the hardware it runs in live together here: the pin map in
-`Controller_Config.h` and the hole positions in `cad/make_a16.py` have to agree.
+`Controller_Config.h` and the hole positions in the tub scripts (`cad/original_tub/make_a16.py`,
+`cad/narrow_tub/make_a20.py`) have to agree.
 
 ## Files
 
@@ -18,9 +19,11 @@ The repository root **is** the Arduino sketch folder — open this folder in the
 | `ESPNOW_Packets.h` | Packet format; identical copy in the car sketch |
 | `Controller_Bench/` | Separate sketch for the battery-divider calibration. Stick calibration and the hardware checks now live in the firmware's own Diagnostics menu |
 | `Controller_Tilt/` | Fork of the main sketch that steers by tilting a GY-521. Working on the car; kept separate until it is folded back in. The sensor is found at run time, so it also runs on a board without one |
-| `cad/` | CadQuery sources for every printed part: `make_a16.py` (tub, A16 grips, main plate, bezel), `make_grip_g2.py` (G2 grips: filled notch, underside fairing), `make_jig.py` (assembly platform), `make_pod7.py` (trigger pod, now TPOD15), `make_stand.py` (ST1 desk stand for four controllers) |
+| `cad/original_tub/` | The original wide tub: `make_a16.py` (A19 tub, L2 main plate and screen bezel), `make_jig.py` (J5 assembly platform) |
+| `cad/narrow_tub/` | The narrow tub: `make_a20.py` (A20 tub, L3 main plate and screen bezel), `make_jig20.py` (J6 assembly platform) |
+| `cad/` | Parts shared by both tubs: `make_grip_g2.py` (G2 grips), `make_pod7.py` (trigger pod, now TPOD15), `make_stand.py` (ST1 desk stand for four controllers), `make_mk_drill.py` (MK1 template for drilling a MiniKit that came without antenna-end holes) |
 | `docs/` | `wiring-chart.md` and `.html` with `diagrams/*.svg`, plus the project notes |
-| `geometry/` | Generated STLs and the Prusa `.3mf` / `.bgcode` files. Not in git |
+| `geometry/` | Generated STLs and the Prusa `.3mf` / `.bgcode` files, in `original_tub/`, `narrow_tub/` and `trigger_pod/`. Not in git |
 
 `geometry/` is gitignored because STLs are output — rerun the script in `cad/` to
 rebuild any part. **The `.3mf` and `.bgcode` files are the exception: they hold plate
@@ -30,6 +33,32 @@ script, so they cannot be regenerated.** Don't delete them when clearing out STL
 Libraries (Arduino Library Manager): **U8g2** and **Adafruit ADS1X15**, which pulls in
 Adafruit BusIO. Board: ESP32 Dev Module, core 3.0.7 or newer. **Upload at 115200** —
 921600 fails on the CH340 under recent macOS.
+
+## Two tubs
+
+Both tubs take the same sticks, screen, MiniKit, charger, battery, trigger pod
+and grips' tab screw.
+
+- **Original (A19, `cad/original_tub/`)** - 146 mm across the shoulders. The
+  ADS1115 and GY-521 stack in the right shoulder. Lids: L2 main plate and screen
+  bezel (stick holes recentred, dome clearance in the bezel lip).
+- **Narrow (A20, `cad/narrow_tub/`)** - 110 mm across the shoulders, 127 at the
+  handle edge, for smaller hands. The GY-521 sits flat on the floor of the left
+  wing, turned 90 degrees; the ADS1115 stands on edge against the right wall on
+  three pads with one M2x4 screw, its lower end held by the right corner lid
+  post (VDD end toward the handle). The piezo lies port-down over a floor grille
+  in the right wing with the +/- board on its pins. Lids: L3, with two extra
+  screws at the joint between the main plate and the screen bezel.
+
+Grips: 30 degree G2 grips with no fairing onto the tub, built for each tub:
+
+    cd cad
+    G2_FAIR_END=87 G2_FACE_DEPTH=none python3 make_grip_g2.py out 30          # original tub
+    python3 narrow_tub/make_a20.py out_a20                                   # writes consts_A20.json
+    G2_CONSTS=out_a20/consts_A20.json python3 make_grip_g2.py out 30         # narrow tub
+
+Superseded parts (A16-A18 tubs, A16 lids, 40 degree grips, J2-J4 jigs, the FIT1
+hand-fit shell) are kept in `archive/`, which is not in git.
 
 ## Two controllers, one build
 
@@ -65,6 +94,12 @@ the cars (December 2026); response is on a par with the stick.
 - It works at any holding angle: steering is measured as the turn about a level
   forward axis, so holding the controller flat or tilted back toward you gives
   the same response.
+- **The GY-521 can be mounted any way round.** Diagnostics > Tilt sensor > OK
+  runs a two-step set-up: rest the controller flat, OK; tip it right (right
+  handle down, ~30 deg), OK. The orientation is saved in flash per controller.
+  A controller with nothing saved uses the original A19 mount. The narrow tub
+  needs this once, since its GY-521 is turned 90 degrees. Afterwards, check that
+  roll reads positive when turned clockwise.
 - Tuning is in `Controller_Tilt/Controller_Config.h`:
 
 | Setting | Default | Effect |

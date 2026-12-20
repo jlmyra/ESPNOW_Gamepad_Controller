@@ -85,6 +85,15 @@ int16_t tiltA[3] = {0, 0, 0}, tiltG[3] = {0, 0, 0};
 float tiltDt = 0;               // last filter step, s (shown in Diagnostics)
 float tiltRollRate = 0;         // steering-axis rate the filter used, deg/s
 uint32_t tiltLastUs = 0;
+// Mounting orientation.  tiltMap[c] says which sensor axis feeds controller
+// axis c (X forward, Y right, Z up) and its sign: +1..+3 / -1..-3 for sensor
+// X..Z.  Learnt once per controller (Diagnostics > Tilt sensor > OK) and kept
+// in flash, so the same sketch runs a GY-521 mounted any way round.  Nothing
+// saved = {+1,+2,+3}, the A19 mount every earlier controller uses.
+int8_t  tiltMap[3] = {1, 2, 3};
+int16_t tiltRawA[3] = {0, 0, 0};   // sensor frame, before tiltMap (setup uses it)
+int8_t  orientZ = 0;               // set-up step 1 result, held for step 2
+const char *orientMsg = "";
 
 // Set to one of the two sets in Controller_Config.h once stickSource is known,
 // so the rest of the sketch need not care which converter it is reading.
@@ -113,7 +122,7 @@ enum Screen {
   SCR_STICK_TEST, SCR_MAC,
   SCR_DIAG,                                    // The diagnostics submenu
   SCR_DIAG_BUTTONS, SCR_DIAG_I2C, SCR_DIAG_DISPLAY, SCR_DIAG_BUZZER, SCR_DIAG_BATTERY,
-  SCR_DIAG_TILT
+  SCR_DIAG_TILT, SCR_TILT_FLAT, SCR_TILT_RIGHT, SCR_TILT_DONE
 };
 Screen screen = SCR_CONNECT;   // Always start by choosing a car
 
@@ -419,6 +428,69 @@ bool gyroBegin() {
   return true;
 }
 
+// ---- mounting orientation ---------------------------------------------
+// A map is good if it uses each sensor axis once and is a rotation (not a
+// mirror): X must equal Y x Z.
+int8_t crossAxis(int8_t y, int8_t z) {          // signed axis code of y x z
+  int a = abs(y) - 1, b = abs(z) - 1;
+  if (a == b) return 0;
+  int k = 3 - a - b;
+  int sg = ((b - a + 3) % 3 == 1) ? 1 : -1;     // e_a x e_b = +e_k if cyclic
+  if (y < 0) sg = -sg;
+  if (z < 0) sg = -sg;
+  return (int8_t)(sg * (k + 1));
+}
+
+bool tiltMapValid(const int8_t *m) {
+  for (int c = 0; c < 3; c++) if (m[c] == 0 || abs(m[c]) > 3) return false;
+  return m[0] == crossAxis(m[1], m[2]);
+}
+
+void loadTiltMap() {
+  int8_t m[3];
+  if (prefs.getBytesLength("tiltmap") == 3) {
+    prefs.getBytes("tiltmap", m, 3);
+    if (tiltMapValid(m)) { memcpy(tiltMap, m, 3); return; }
+    Serial.println("Tilt: stored orientation is not valid, using the default");
+  }
+}
+
+const char *axisName(int8_t code) {
+  static const char *n[] = {"-Z", "-Y", "-X", "?", "+X", "+Y", "+Z"};
+  return n[constrain(code, -3, 3) + 3];
+}
+
+// Step 1, resting flat and face up: the axis carrying gravity is Z (up).
+bool orientCaptureFlat() {
+  int k = 0;
+  for (int i = 1; i < 3; i++) if (abs(tiltRawA[i]) > abs(tiltRawA[k])) k = i;
+  if (abs(tiltRawA[k]) < 0.8f * 16384) { orientMsg = "not still? try again"; return false; }
+  for (int i = 0; i < 3; i++)
+    if (i != k && abs(tiltRawA[i]) > 0.5f * 16384) { orientMsg = "not flat - try again"; return false; }
+  orientZ = (int8_t)((tiltRawA[k] > 0 ? 1 : -1) * (k + 1));
+  return true;
+}
+
+// Step 2, tipped right (right handle down): the axis that took up gravity is
+// Y.  X follows as Y x Z.  Saved at once.
+bool orientCaptureRight() {
+  int z = abs(orientZ) - 1, k = -1;
+  for (int i = 0; i < 3; i++)
+    if (i != z && (k < 0 || abs(tiltRawA[i]) > abs(tiltRawA[k]))) k = i;
+  if (abs(tiltRawA[k]) < 0.35f * 16384) { orientMsg = "tip further (30 deg)"; return false; }
+  int8_t m[3];
+  m[1] = (int8_t)((tiltRawA[k] > 0 ? 1 : -1) * (k + 1));
+  m[2] = orientZ;
+  m[0] = crossAxis(m[1], m[2]);
+  if (!tiltMapValid(m)) { orientMsg = "odd - start again"; return false; }
+  memcpy(tiltMap, m, 3);
+  prefs.putBytes("tiltmap", tiltMap, 3);
+  tiltRoll = tiltPitch = 0;                     // the filter restarts in the new frame
+  Serial.printf("Tilt: orientation saved  X=%s Y=%s Z=%s\n",
+                axisName(m[0]), axisName(m[1]), axisName(m[2]));
+  return true;
+}
+
 // One burst from 0x3B: accel XYZ, temperature, gyro XYZ.
 void tiltUpdate() {
   if (!gyroPresent) { tiltEngaged = false; return; }
@@ -430,8 +502,16 @@ void tiltUpdate() {
     Serial.println("Tilt: GY-521 stopped answering, steering back on the stick");
     return;
   }
-  for (int i = 0; i < 3; i++) tiltA[i] = (int16_t)((b[i * 2]     << 8) | b[i * 2 + 1]);
-  for (int i = 0; i < 3; i++) tiltG[i] = (int16_t)((b[8 + i * 2] << 8) | b[9 + i * 2]);
+  int16_t rawG[3];
+  for (int i = 0; i < 3; i++) tiltRawA[i] = (int16_t)((b[i * 2]     << 8) | b[i * 2 + 1]);
+  for (int i = 0; i < 3; i++) rawG[i]     = (int16_t)((b[8 + i * 2] << 8) | b[9 + i * 2]);
+  // Into the controller frame (see tiltMap).  -(-32768) does not fit, hence
+  // the constrain.
+  for (int c = 0; c < 3; c++) {
+    int k = abs(tiltMap[c]) - 1, sg = tiltMap[c] > 0 ? 1 : -1;
+    tiltA[c] = (int16_t)constrain(sg * (int32_t)tiltRawA[k], -32767, 32767);
+    tiltG[c] = (int16_t)constrain(sg * (int32_t)rawG[k],     -32767, 32767);
+  }
 
   uint32_t now = micros();
   float dt = (now - tiltLastUs) / 1000000.0f;
@@ -950,9 +1030,30 @@ void handleUi() {
     case SCR_STICK_TEST:
     case SCR_MAC:
     case SCR_DIAG_I2C:
-    case SCR_DIAG_TILT:
     case SCR_DIAG_BATTERY:
       if (backEdge || okEdge) screen = SCR_DIAG;
+      break;
+
+    case SCR_DIAG_TILT:                        // OK = set the orientation
+      if (backEdge) screen = SCR_DIAG;
+      else if (okEdge) {
+        if (gyroPresent) { orientMsg = ""; screen = SCR_TILT_FLAT; }
+        else screen = SCR_DIAG;
+      }
+      break;
+
+    case SCR_TILT_FLAT:
+      if (backEdge) screen = SCR_DIAG_TILT;
+      else if (okEdge && orientCaptureFlat()) { orientMsg = ""; screen = SCR_TILT_RIGHT; }
+      break;
+
+    case SCR_TILT_RIGHT:
+      if (backEdge) screen = SCR_DIAG_TILT;
+      else if (okEdge && orientCaptureRight()) screen = SCR_TILT_DONE;
+      break;
+
+    case SCR_TILT_DONE:
+      if (backEdge || okEdge) screen = SCR_DIAG_TILT;
       break;
 
     case SCR_DIAG_BUTTONS:
@@ -1324,9 +1425,27 @@ void drawScreen() {
       else             snprintf(c, sizeof(c), "gyr%+4.0f%+4.0f %2dms",
                                 tiltRollRate, tiltG[1] / GYRO_LSB_PER_DPS,
                                 (int)(tiltDt * 1000.0f + 0.5f));
-      drawText("Tilt sensor", a, b, c, "IDX-R engage OK=back");
+      drawText("Tilt sensor", a, b, c, "OK=orient MENU=back");
       break;
     }
+
+    case SCR_TILT_FLAT:
+      drawText("Orientation 1/2", "Rest it flat on the",
+               "table, face up.", orientMsg[0] ? orientMsg : "OK = capture",
+               "MENU = cancel");
+      break;
+
+    case SCR_TILT_RIGHT:
+      drawText("Orientation 2/2", "Tip it right: right",
+               "handle down ~30 deg", orientMsg[0] ? orientMsg : "OK = capture",
+               "MENU = cancel");
+      break;
+
+    case SCR_TILT_DONE:
+      snprintf(a, sizeof(a), "X=%s Y=%s Z=%s", axisName(tiltMap[0]),
+               axisName(tiltMap[1]), axisName(tiltMap[2]));
+      drawText("Orientation saved", a, "kept in flash", "", "OK = back");
+      break;
 
     case SCR_DIAG_BATTERY: {
       uint32_t sum = 0;
@@ -1437,6 +1556,7 @@ void setup() {
   // safe to read, so that one faults. A gyro that goes missing just means the
   // stick steers, which every board can do - so this reports it and carries on.
   gyroExpected = prefs.getBool("hasgyro", false);
+  loadTiltMap();
   gyroPresent  = probeGyro() && gyroBegin();
   if (gyroPresent) {
     if (!gyroExpected) prefs.putBool("hasgyro", true);

@@ -38,11 +38,37 @@ ESPNOW_Gamepad_Controller/
 ├── ESPNOW_Packets.h                byte-identical with the car repo
 ├── Controller_Bench/               divider-calibration sketch
 ├── Controller_Tilt/                tilt-steering fork, GY-521
-├── cad/                            make_a16.py, make_grip_g2.py, make_jig.py,
-│                                   make_pod7.py, make_stand.py
+├── cad/                            shared: make_grip_g2.py, make_pod7.py,
+│   │                               make_stand.py, make_mk_drill.py
+│   ├── original_tub/               make_a16.py (A19 tub, L2 lids), make_jig.py (J5)
+│   └── narrow_tub/                 make_a20.py (A20 tub, L3 lids), make_jig20.py (J6)
 ├── docs/                           notes, wiring chart, diagrams/*.svg
-└── geometry/                       STL, 3mf, bgcode — gitignored
+├── geometry/                       original_tub/, narrow_tub/, trigger_pod/ — gitignored
+└── archive/                        superseded scripts and parts — gitignored
 ```
+
+**Two tubs, kept side by side (20 Dec 2026).** `cad/original_tub/` holds the
+wide A19 tub; `cad/narrow_tub/` holds the narrow A20 tub (110 shoulders / 127
+handle edge). `make_a20.py` started as a copy of `make_a16.py` and is now its
+own file - a change to one tub does not reach the other. Shared parts stay in
+`cad/`. Only the latest version of each part is kept; superseded scripts and
+geometry are in `archive/` (gitignored). `make_grip_g2.py` builds grips for
+either tub: with no `G2_CONSTS` it imports `original_tub/make_a16.py`; for the
+narrow tub point `G2_CONSTS` at the `consts_A20.json` that `make_a20.py` writes
+(it carries the tabs, roots, the tub's edge at the joint and no-skirt).
+
+**A20 layout, as approved.** GY-521 flat on the left-wing floor, turned 90
+degrees, header toward the stick (boards may need a corner filed where they meet
+the wall and corner post). ADS1115 on edge against the right wall: pads 1.5 mm
+off the wall at both holes and one behind the centre; M2x4 into the upper pad;
+the right corner lid post traps the lower end, its face relieved above the
+board's bottom 4.5 mm so it presses only round the hole (VDD end toward the
+handle - the resistor row runs to 1.6 mm from that end). Piezo port-down over a
+floor grille in the right wing, cradle 12.7 (12.9 printed 12.7 and was loose),
++/- board on its pins. Lid screws: joint screws at (26.5, 53) and (113.5, 53)
+through the plate and a locally thinned (1.0) bezel tongue, corners at
+(12.2, 83) and (123.08, 82.73), centre (70, 84). Stick-dome rule: nothing above
+z 10.5 within 14 mm of a stick axis.
 
 **Version the generator, not the generated.** Every printed part comes from a
 script in `cad/`: `make_a16.py` builds the tub, A16 grips, main plate and
@@ -259,6 +285,13 @@ state — treat the split as a sandbox, not a permanent fork.
 - Axis mapping is not hardcoded. Chip orientation varies between batches, so
   `TILT_STEER_FROM_PITCH` and `TILT_STEER_INVERT` are set at the bench from the
   diagnostic screen.
+- **Mounting orientation is learnt and kept in flash** (`tiltmap`, 3 signed
+  bytes: which sensor axis feeds controller X/Y/Z, +-1..3). Diagnostics > Tilt
+  sensor > OK: rest flat (the gravity axis becomes Z), then tip right (the axis
+  that takes up gravity becomes Y); X = Y x Z, so a mirrored map is impossible.
+  Applied to accel and gyro right after the read, so the roll maths is
+  unchanged. Nothing saved = {+1,+2,+3}, the A19 mount. Added 18 Dec 2026 for
+  the A20 tub's rotated GY-521; not yet run on hardware.
 - `TILT_DEADBAND_DEG` 2 and `TILT_FULL_DEG` 10 (tuned on the car, 16 Dec 2026):
   a wrist at rest wanders more than a thumb, and the range beyond the deadband
   is rescaled so the first degree of real movement is not a jump. `TILT_EXPO`
@@ -391,9 +424,11 @@ state — treat the split as a sandbox, not a permanent fork.
 | `Controller_Config.h` | Authoritative pin map and both constant sets (`ESP_*`, `ADS_*`) |
 | `Controller_Bench/` | Divider calibration (`vslope`/`voff`). Its stick calibration writes `cal`, so it is valid only for the first controller; most of the rest is now in the firmware's Diagnostics menu |
 | `Controller_Tilt/` | Tilt-steering fork: GY-521 under the ADS1115, engaged by the right index switch. Run-time detection, so it is safe on a board with no sensor. Its own `README.md` and `docs/gy521-stack.svg` |
-| `cad/make_a16.py` | The tub, A16 grips, main plate and screen bezel. Holds the constants every other script reads, and `TUB_REV` for the tub's engraving and export name |
+| `cad/narrow_tub/make_a20.py` | The narrow A20 tub and its L3 main plate and screen bezel; writes `consts_A20.json` for the grips. `make_jig20.py` beside it builds the J6 assembly platform |
+| `cad/make_mk_drill.py` | MK1: drill template for the two antenna-end holes on a MiniKit that has none. Registers on the USB end; holes 35.4 from it, 25.1 apart |
+| `cad/original_tub/make_a16.py` | The tub, A16 grips, main plate and screen bezel. Holds the constants every other script reads, and `TUB_REV` for the tub's engraving and export name |
 | `cad/make_grip_g2.py` | G2 grips: filled tab notch, underside fairing onto the tub floor, root matched to the tub edge. Imports `make_a16.py` |
-| `cad/make_jig.py` | Assembly platform (currently J5): the tub without walls, boards on locating pins. Generated from `make_a16.py`'s own constants, so every seat matches the tub by construction — tub pads and pedestals propagate automatically |
+| `cad/original_tub/make_jig.py` | Assembly platform (currently J5): the tub without walls, boards on locating pins. Generated from `make_a16.py`'s own constants, so every seat matches the tub by construction — tub pads and pedestals propagate automatically |
 | `cad/make_pod7.py` | Trigger pod, now TPOD15: connector pocket for a 3-pin 1.25 mm pair (switch grounds shared in the pod), enlarged keepers with 0.2 mm side clearance; wire clips and channels removed (TPOD12-13) |
 | `cad/make_stand.py` | ST1 table stand for four controllers |
 | `docs/wiring-chart.md` | Wire-by-wire chart, MiniKit landings and cut list, with `docs/diagrams/*.svg` |
