@@ -18,7 +18,6 @@ The repository root **is** the Arduino sketch folder — open this folder in the
 | `Controller_Config.h` | Pins, display type, battery divider, car-list settings |
 | `ESPNOW_Packets.h` | Packet format; identical copy in the car sketch |
 | `Controller_Bench/` | Separate sketch for the battery-divider calibration. Stick calibration and the hardware checks now live in the firmware's own Diagnostics menu |
-| `Controller_Tilt/` | Fork of the main sketch that steers by tilting a GY-521. Working on the car; kept separate until it is folded back in. The sensor is found at run time, so it also runs on a board without one |
 | `cad/original_tub/` | The original wide tub: `make_a16.py` (A19 tub, L2 main plate and screen bezel), `make_jig.py` (J5 assembly platform) |
 | `cad/narrow_tub/` | The narrow tub: `make_a20.py` (A20 tub, L3 main plate and screen bezel), `make_jig20.py` (J6 assembly platform) |
 | `cad/` | Parts shared by both tubs: `make_grip_g2.py` (G2 grips), `make_pod7.py` (trigger pod, now TPOD15), `make_stand.py` (ST1 desk stand for four controllers), `make_mk_drill.py` (MK1 template for drilling a MiniKit that came without antenna-end holes) |
@@ -80,10 +79,11 @@ and a floating input-only pin can map to full throttle.
 
 ## Tilt steering
 
-`Controller_Tilt/` is a fork of the main sketch that steers by rolling the
-controller like a steering wheel, reading a GY-521 (MPU-6050) stacked under the
-ADS1115 on a 4-pin header. It is running on the second controller and drives
-the cars (December 2026); response is on a par with the stick.
+The firmware steers by rolling the controller like a steering wheel when a
+GY-521 (MPU-6050) is fitted. It is found at run time, so the same sketch runs
+on every controller; without one, tilt never engages. Merged into the main
+sketch on 21 Dec 2026 (it was developed as `Controller_Tilt/`); response is on a
+par with the stick. Details in `docs/tilt-steering.md`.
 
 - **Hold the right index switch** to steer by tilt; release and the right stick
   has the steering back. Pressing captures the attitude you are already holding
@@ -102,7 +102,7 @@ the cars (December 2026); response is on a par with the stick.
   roll reads positive when turned clockwise.
 - The Tilt sensor screen's title shows the chip ID (`Tilt sensor 0x68`).
   MPU-6050 relatives (0x70, 0x71, 0x73) are accepted too.
-- Tuning is in `Controller_Tilt/Controller_Config.h`:
+- Tuning is in `Controller_Config.h`:
 
 | Setting | Default | Effect |
 |---|---|---|
@@ -112,11 +112,6 @@ the cars (December 2026); response is on a par with the stick.
 | `TILT_SETTLE_S` | 0.4 | How fast gravity corrects gyro drift. Raise toward 0.6 if bumps make it twitch |
 | `TILT_STEER_INVERT` / `_FROM_PITCH` | 0 / 0 | Set at the bench if it steers backwards or on the wrong axis |
 
-It is a separate folder rather than a branch so both sketches stay on disk at
-once, and a sandbox rather than a permanent split: the sensor is found at run
-time the same way the ADS1115 is, so the fork runs correctly on a board with no
-sensor fitted. Once it proves out, folding it back into the main sketch is the
-intended end state. See `Controller_Tilt/README.md`.
 
 Throttle by tilt is deliberately not wired up. Pitch is computed and shown on
 its diagnostic screen but drives nothing — roll self-centres against gravity,
@@ -136,7 +131,7 @@ pitch has no natural neutral and no detent to find.
 | Switch A up / down | 26 / 13 | On-off-on switch, centre pin to GND |
 | Switch B up / down | 27 / 14 | On-off-on switch, centre pin to GND |
 | Stick click L / R | 4 / 16 | |
-| Index switch L / R | 17 / 18 | D2F-01L in the trigger pod, COM to GND. Left one is turbo on the car; the right one engages tilt steering in `Controller_Tilt` |
+| Index switch L / R | 17 / 18 | D2F-01L in the trigger pod, COM to GND. Left one is turbo on the car; the right one engages tilt steering |
 | Top button 1 / 2 | 19 / 23 | MENU-BACK / OK |
 | Buzzer | 25 | CPT-1207-5LTH-T piezo, other pin to GND (active buzzer selectable in config) |
 | OLED SDA / SCL | 21 / 22 | 2.42" SSD1309, VDD to 3.3 V (SH1106/SSD1306 selectable in config) |
@@ -164,7 +159,7 @@ is still open on the bench.
 | Buzzer test | The info, warn and urgent tones in turn. OK plays them again |
 | Battery | The pin in millivolts, the voltage shown on the main screen, and the stored `vslope`/`voff` or the divider values in use |
 | Controller MAC | This controller's address and the car it sends to |
-| Tilt sensor | `Controller_Tilt` only: filtered roll and pitch, gravity per axis, steering-axis and pitch rates with the loop time, and ENGAGED with the steering value while the right index switch is held |
+| Tilt sensor | Filtered roll and pitch, gravity per axis, steering-axis and pitch rates with the loop time, and ENGAGED with the steering value while the right index switch is held |
 
 Every screen other than the main one transmits neutral, so nothing here can move a car.
 

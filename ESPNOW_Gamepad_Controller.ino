@@ -75,6 +75,27 @@ Adafruit_ADS1115 ads;
 // pin reads arbitrarily, and a low reading maps to full throttle.
 bool stickFault = false;
 
+// ---- tilt (GY-521) --------------------------------------------------------
+bool  gyroPresent  = false;   // answered at MPU6050_ADDR this boot
+int   gyroWhoAmI   = -1;      // WHO_AM_I the chip gave at boot, -1 = no reply
+bool  gyroExpected = false;   // this board has run with one before
+bool  tiltEngaged  = false;   // engage button held right now
+float tiltRoll = 0, tiltPitch = 0;                // filtered, degrees
+float tiltRollNeutral = 0, tiltPitchNeutral = 0;  // captured on engage
+int16_t tiltA[3] = {0, 0, 0}, tiltG[3] = {0, 0, 0};
+float tiltDt = 0;               // last filter step, s (shown in Diagnostics)
+float tiltRollRate = 0;         // steering-axis rate the filter used, deg/s
+uint32_t tiltLastUs = 0;
+// Mounting orientation.  tiltMap[c] says which sensor axis feeds controller
+// axis c (X forward, Y right, Z up) and its sign: +1..+3 / -1..-3 for sensor
+// X..Z.  Learnt once per controller (Diagnostics > Tilt sensor > OK) and kept
+// in flash, so the same sketch runs a GY-521 mounted any way round.  Nothing
+// saved = {+1,+2,+3}, the A19 mount every earlier controller uses.
+int8_t  tiltMap[3] = {1, 2, 3};
+int16_t tiltRawA[3] = {0, 0, 0};   // sensor frame, before tiltMap (setup uses it)
+int8_t  orientZ = 0;               // set-up step 1 result, held for step 2
+const char *orientMsg = "";
+
 // Set to one of the two sets in Controller_Config.h once stickSource is known,
 // so the rest of the sketch need not care which converter it is reading.
 int         stickDeadzone = ESP_STICK_DEADZONE;
@@ -101,7 +122,8 @@ enum Screen {
   SCR_CAL_CENTER, SCR_CAL_MOVE, SCR_CAL_DIR, SCR_CAL_DONE,
   SCR_STICK_TEST, SCR_MAC,
   SCR_DIAG,                                    // The diagnostics submenu
-  SCR_DIAG_BUTTONS, SCR_DIAG_I2C, SCR_DIAG_DISPLAY, SCR_DIAG_BUZZER, SCR_DIAG_BATTERY
+  SCR_DIAG_BUTTONS, SCR_DIAG_I2C, SCR_DIAG_DISPLAY, SCR_DIAG_BUZZER, SCR_DIAG_BATTERY,
+  SCR_DIAG_TILT, SCR_TILT_FLAT, SCR_TILT_RIGHT, SCR_TILT_DONE
 };
 Screen screen = SCR_CONNECT;   // Always start by choosing a car
 
@@ -114,7 +136,7 @@ int menuIndex = 0;
 // bench. Stick test and Controller MAC moved in here from the main menu.
 const char *DIAG_ITEMS[] = {"Stick test", "Buttons & switches", "I2C & converter",
                             "Display test", "Buzzer test", "Battery",
-                            "Controller MAC", "Back"};
+                            "Controller MAC", "Tilt sensor", "Back"};
 const int DIAG_COUNT = sizeof(DIAG_ITEMS) / sizeof(DIAG_ITEMS[0]);
 int diagIndex = 0;
 
@@ -361,6 +383,218 @@ bool pressed(int pin) {
   return digitalRead(pin) == LOW;   // Pull-up: pressed = connected to GND
 }
 
+// ============================================================================
+//                         TILT  (GY-521 / MPU-6050)
+// ============================================================================
+// Raw Wire rather than a driver library, deliberately: the bus is already open
+// for the OLED and the ADS, this needs six registers, and a missing library is
+// a build failure on a machine that has never built this sketch before.
+
+bool mpuWrite(uint8_t reg, uint8_t val) {
+  Wire.beginTransmission(MPU6050_ADDR);
+  Wire.write(reg); Wire.write(val);
+  return Wire.endTransmission() == 0;
+}
+
+bool mpuReadBytes(uint8_t reg, uint8_t *buf, uint8_t n) {
+  Wire.beginTransmission(MPU6050_ADDR);
+  Wire.write(reg);
+  if (Wire.endTransmission(false) != 0) return false;        // repeated start
+  if (Wire.requestFrom((int)MPU6050_ADDR, (int)n) != n) return false;
+  for (uint8_t i = 0; i < n; i++) buf[i] = Wire.read();
+  return true;
+}
+
+// WHO_AM_I, not a bare address probe. Nothing else should sit at 0x68 - the
+// ADS is at 0x48 and the OLED at 0x3C - but a bare ACK would be satisfied by
+// any stray device, and steering off one is not worth risking.
+// WHO_AM_I replies accepted.  GY-521 boards carry the genuine MPU-6050 (0x68)
+// or one of its relatives, which keep the accel/gyro data and the config
+// registers this sketch uses in the same places: MPU-6500 0x70, MPU-9250 0x71,
+// MPU-9255 0x73.  Anything else at 0x68 (an RTC, say) is refused, so it can
+// never end up steering.
+const uint8_t GYRO_IDS[] = {MPU6050_WHOAMI, 0x70, 0x71, 0x73};
+
+bool probeGyro() {
+  uint8_t who = 0;
+  gyroWhoAmI = -1;
+  if (!mpuReadBytes(0x75, &who, 1)) return false;
+  gyroWhoAmI = who;
+  for (uint8_t id : GYRO_IDS) if (who == id) return true;
+  return false;
+}
+
+const float GYRO_LSB_PER_DPS = 32.8f;   // counts per deg/s at +/-1000 (GYRO_CONFIG 0x10)
+
+bool gyroBegin() {
+  if (!mpuWrite(0x6B, 0x00)) return false;   // PWR_MGMT_1: wake, internal osc
+  delay(10);
+  // GYRO_CONFIG +/-1000 deg/s.  At +/-250 a wrist snapping back to level
+  // clipped the gyro, the filter under-counted the return, and gravity had to
+  // walk the last few degrees home - steering lingered off-centre for seconds.
+  if (!mpuWrite(0x1B, 0x10)) return false;
+  if (!mpuWrite(0x1C, 0x00)) return false;   // ACCEL_CONFIG  +/-2 g
+  if (!mpuWrite(0x1A, 0x03)) return false;   // DLPF 44 Hz - a wrist is slow
+  tiltLastUs = micros();
+  return true;
+}
+
+// ---- mounting orientation ---------------------------------------------
+// A map is good if it uses each sensor axis once and is a rotation (not a
+// mirror): X must equal Y x Z.
+int8_t crossAxis(int8_t y, int8_t z) {          // signed axis code of y x z
+  int a = abs(y) - 1, b = abs(z) - 1;
+  if (a == b) return 0;
+  int k = 3 - a - b;
+  int sg = ((b - a + 3) % 3 == 1) ? 1 : -1;     // e_a x e_b = +e_k if cyclic
+  if (y < 0) sg = -sg;
+  if (z < 0) sg = -sg;
+  return (int8_t)(sg * (k + 1));
+}
+
+bool tiltMapValid(const int8_t *m) {
+  for (int c = 0; c < 3; c++) if (m[c] == 0 || abs(m[c]) > 3) return false;
+  return m[0] == crossAxis(m[1], m[2]);
+}
+
+void loadTiltMap() {
+  int8_t m[3];
+  if (prefs.getBytesLength("tiltmap") == 3) {
+    prefs.getBytes("tiltmap", m, 3);
+    if (tiltMapValid(m)) { memcpy(tiltMap, m, 3); return; }
+    Serial.println("Tilt: stored orientation is not valid, using the default");
+  }
+}
+
+const char *axisName(int8_t code) {
+  static const char *n[] = {"-Z", "-Y", "-X", "?", "+X", "+Y", "+Z"};
+  return n[constrain(code, -3, 3) + 3];
+}
+
+// Step 1, resting flat and face up: the axis carrying gravity is Z (up).
+bool orientCaptureFlat() {
+  int k = 0;
+  for (int i = 1; i < 3; i++) if (abs(tiltRawA[i]) > abs(tiltRawA[k])) k = i;
+  if (abs(tiltRawA[k]) < 0.8f * 16384) { orientMsg = "not still? try again"; return false; }
+  for (int i = 0; i < 3; i++)
+    if (i != k && abs(tiltRawA[i]) > 0.5f * 16384) { orientMsg = "not flat - try again"; return false; }
+  orientZ = (int8_t)((tiltRawA[k] > 0 ? 1 : -1) * (k + 1));
+  return true;
+}
+
+// Step 2, tipped right (right handle down): the axis that took up gravity is
+// Y.  X follows as Y x Z.  Saved at once.
+bool orientCaptureRight() {
+  int z = abs(orientZ) - 1, k = -1;
+  for (int i = 0; i < 3; i++)
+    if (i != z && (k < 0 || abs(tiltRawA[i]) > abs(tiltRawA[k]))) k = i;
+  if (abs(tiltRawA[k]) < 0.35f * 16384) { orientMsg = "tip further (30 deg)"; return false; }
+  int8_t m[3];
+  m[1] = (int8_t)((tiltRawA[k] > 0 ? 1 : -1) * (k + 1));
+  m[2] = orientZ;
+  m[0] = crossAxis(m[1], m[2]);
+  if (!tiltMapValid(m)) { orientMsg = "odd - start again"; return false; }
+  memcpy(tiltMap, m, 3);
+  prefs.putBytes("tiltmap", tiltMap, 3);
+  tiltRoll = tiltPitch = 0;                     // the filter restarts in the new frame
+  Serial.printf("Tilt: orientation saved  X=%s Y=%s Z=%s\n",
+                axisName(m[0]), axisName(m[1]), axisName(m[2]));
+  return true;
+}
+
+// One burst from 0x3B: accel XYZ, temperature, gyro XYZ.
+void tiltUpdate() {
+  if (!gyroPresent) { tiltEngaged = false; return; }
+
+  uint8_t b[14];
+  if (!mpuReadBytes(0x3B, b, 14)) {
+    gyroPresent = false;          // gone mid-run: the stick takes over
+    gyroWhoAmI  = -1;             // so the screen says "not answering"
+    tiltEngaged = false;
+    Serial.println("Tilt: GY-521 stopped answering, steering back on the stick");
+    return;
+  }
+  int16_t rawG[3];
+  for (int i = 0; i < 3; i++) tiltRawA[i] = (int16_t)((b[i * 2]     << 8) | b[i * 2 + 1]);
+  for (int i = 0; i < 3; i++) rawG[i]     = (int16_t)((b[8 + i * 2] << 8) | b[9 + i * 2]);
+  // Into the controller frame (see tiltMap).  -(-32768) does not fit, hence
+  // the constrain.
+  for (int c = 0; c < 3; c++) {
+    int k = abs(tiltMap[c]) - 1, sg = tiltMap[c] > 0 ? 1 : -1;
+    tiltA[c] = (int16_t)constrain(sg * (int32_t)tiltRawA[k], -32767, 32767);
+    tiltG[c] = (int16_t)constrain(sg * (int32_t)rawG[k],     -32767, 32767);
+  }
+
+  uint32_t now = micros();
+  float dt = (now - tiltLastUs) / 1000000.0f;
+  tiltLastUs = now;
+  if (dt <= 0 || dt > 0.25f) dt = TX_INTERVAL_MS / 1000.0f;   // first pass, or a stall
+
+  float ax = tiltA[0], ay = tiltA[1], az = tiltA[2];
+
+  // ROLL = steering, measured so it does not matter how far the controller is
+  // tilted back toward you.  Steering turns it about a horizontal axis pointing
+  // away from you; the chip's Y (left-right) axis stays square to that axis,
+  // so the angle Y makes with level IS the steering angle at any hold.
+  //  - gravity: asin of the sideways component (atan2 form, same thing)
+  //  - gyro: rate about that horizontal forward axis, f = Y x gravity, so the
+  //    X and Z gyro axes are blended by how far back it is held
+  // The old atan2(ay, az) and gyro-X-only assumed the controller flat.  Held
+  // tilted back they disagreed (gravity over-read, gyro under-read), and the
+  // filter spent its settling time walking between them: the slow return.
+  // Flat on the table this is exactly the old calculation.
+  float rollAcc = atan2f(ay, sqrtf(ax * ax + az * az)) * 57.2957795f;
+  float gxz = sqrtf(ax * ax + az * az);
+  float wx = tiltG[0] / GYRO_LSB_PER_DPS, wz = tiltG[2] / GYRO_LSB_PER_DPS;
+  float rollRate = (gxz > 0.2f * 16384.0f) ? (wx * az - wz * ax) / gxz
+                                           : wx;    // on its side: fall back
+
+  // Pitch is not used for steering unless TILT_STEER_FROM_PITCH; unchanged.
+  float pitchAcc = atan2f(-ax, sqrtf(ay * ay + az * az)) * 57.2957795f;
+  float pitchRate = tiltG[1] / GYRO_LSB_PER_DPS;
+
+  // Gravity gives an absolute angle but answers every bump; the gyro is smooth
+  // but drifts. Lean on the gyro across a step and let gravity pull it back.
+  // The blend is set by a settling TIME, not a fixed weight per step: a per-
+  // step 0.98 meant ~1 s at 20 ms and ~2 s when the ADS1115 reads stretched
+  // the loop, so the steering crept back to centre.
+  float alpha = TILT_SETTLE_S / (TILT_SETTLE_S + dt);
+  tiltRoll  = alpha * (tiltRoll  + rollRate  * dt) + (1.0f - alpha) * rollAcc;
+  tiltPitch = alpha * (tiltPitch + pitchRate * dt) + (1.0f - alpha) * pitchAcc;
+  tiltDt = dt;
+  tiltRollRate = rollRate;
+
+  bool want = pressed(PIN_TILT_ENGAGE);
+  if (want && !tiltEngaged) {             // rising edge: here is neutral
+    tiltRollNeutral  = tiltRoll;
+    tiltPitchNeutral = tiltPitch;
+  }
+  tiltEngaged = want;
+}
+
+// Steering angle as a 0-255 axis value, same convention as mapAxis.
+uint8_t tiltSteerAxis() {
+  float a = TILT_STEER_FROM_PITCH ? (tiltPitch - tiltPitchNeutral)
+                                  : (tiltRoll  - tiltRollNeutral);
+  if (TILT_STEER_INVERT) a = -a;
+
+  // A wrist at rest wanders far more than a thumb on a stick, so the deadband
+  // is wider than it looks like it should be, and the range beyond it is
+  // rescaled so the first degree of real movement is not a jump.
+  if (a > -TILT_DEADBAND_DEG && a < TILT_DEADBAND_DEG) return 128;
+  a += (a > 0) ? -TILT_DEADBAND_DEG : TILT_DEADBAND_DEG;
+
+  float span = TILT_FULL_DEG - TILT_DEADBAND_DEG;
+  float x = constrain(a / span, -1.0f, 1.0f);
+
+  // Response curve, the usual RC expo: gentle for small tilts, the same full
+  // lock at TILT_FULL_DEG.  0 = linear.
+  x = (1.0f - TILT_EXPO) * x + TILT_EXPO * x * x * x;
+
+  int sv = (int)(x * 127.0f);
+  return (uint8_t)(128 + constrain(sv, -127, 127));
+}
+
 void readInputs() {
   for (int a = 0; a < AXIS_COUNT; a++) {
     in.raw[a]  = readStickRaw(a);
@@ -376,6 +610,16 @@ void readInputs() {
   in.shoulderR = pressed(PIN_SHOULDER_R);
   in.top1      = pressed(PIN_TOP_1);
   in.top2      = pressed(PIN_TOP_2);
+
+  // Tilt last: it needs the engage button, which was just read. Engaged, it
+  // replaces the steering axis and nothing else, so the packet builder, the
+  // calibration and the on-screen bars all carry on unchanged - and the bar
+  // shows the tilt steering live, which is how you tune the deadband.
+  tiltUpdate();
+  // The car steers from roll = the RIGHT stick X (ESPNOW_Receiver: ctrl.rx =
+  // pkt.roll).  Until 16 Dec 2026 this wrote AX_LX (yaw), which the car ignores,
+  // so tilt did nothing on a car although Diagnostics showed it working.
+  if (tiltEngaged) in.axis[AX_RX] = tiltSteerAxis();
 }
 
 // ============================================================================
@@ -789,6 +1033,7 @@ void handleUi() {
           case 4: screen = SCR_DIAG_BUZZER;  diagPhase = 0; diagPhaseAt = millis() - 1000; break;
           case 5: screen = SCR_DIAG_BATTERY; break;
           case 6: screen = SCR_MAC;          break;
+          case 7: screen = SCR_DIAG_TILT;    break;
           default: screen = SCR_MENU;        break;
         }
       }
@@ -799,6 +1044,28 @@ void handleUi() {
     case SCR_DIAG_I2C:
     case SCR_DIAG_BATTERY:
       if (backEdge || okEdge) screen = SCR_DIAG;
+      break;
+
+    case SCR_DIAG_TILT:                        // OK = set the orientation
+      if (backEdge) screen = SCR_DIAG;
+      else if (okEdge) {
+        if (gyroPresent) { orientMsg = ""; screen = SCR_TILT_FLAT; }
+        else screen = SCR_DIAG;
+      }
+      break;
+
+    case SCR_TILT_FLAT:
+      if (backEdge) screen = SCR_DIAG_TILT;
+      else if (okEdge && orientCaptureFlat()) { orientMsg = ""; screen = SCR_TILT_RIGHT; }
+      break;
+
+    case SCR_TILT_RIGHT:
+      if (backEdge) screen = SCR_DIAG_TILT;
+      else if (okEdge && orientCaptureRight()) screen = SCR_TILT_DONE;
+      break;
+
+    case SCR_TILT_DONE:
+      if (backEdge || okEdge) screen = SCR_DIAG_TILT;
       break;
 
     case SCR_DIAG_BUTTONS:
@@ -879,6 +1146,13 @@ void drawMain() {
     display.drawBox(86, 28, 42, 11);
     display.setDrawColor(0);
     display.drawStr(91, 37, "TURBO");
+    display.setDrawColor(1);
+  }
+  // Tilt has the steering while the engage switch is held
+  if (tiltEngaged && screen == SCR_MAIN) {
+    display.drawBox(57, 28, 27, 11);
+    display.setDrawColor(0);
+    display.drawStr(59, 37, "TILT");
     display.setDrawColor(1);
   }
 
@@ -1145,6 +1419,50 @@ void drawScreen() {
                "MENU = back");
       break;
 
+    case SCR_DIAG_TILT: {
+      if (!gyroPresent) {
+        if (gyroWhoAmI >= 0) snprintf(c, sizeof(c), "chip id 0x%02X unknown", gyroWhoAmI);
+        else c[0] = 0;
+        drawText("Tilt sensor",
+                 gyroWhoAmI >= 0 ? "GY-521 not accepted"
+                 : gyroExpected  ? "GY-521 not answering" : "no GY-521 fitted",
+                 "steering on the stick", c, "OK = back");
+        break;
+      }
+      snprintf(a, sizeof(a), "roll%+.1f pitch%+.1f", tiltRoll, tiltPitch);
+      // g rather than counts: about +1.00 appears on whichever axis points
+      // down, which is how you work out the orientation without a datasheet.
+      snprintf(b, sizeof(b), "g %+.2f %+.2f %+.2f",
+               tiltA[0] / 16384.0f, tiltA[1] / 16384.0f, tiltA[2] / 16384.0f);
+      if (tiltEngaged) snprintf(c, sizeof(c), "ENGAGED  steer %3d", tiltSteerAxis());
+      // Gyro rates show whether the gyro is pulling its weight: they should
+      // swing to hundreds of deg/s on a snap.  The step time is the loop.
+      else             snprintf(c, sizeof(c), "gyr%+4.0f%+4.0f %2dms",
+                                tiltRollRate, tiltG[1] / GYRO_LSB_PER_DPS,
+                                (int)(tiltDt * 1000.0f + 0.5f));
+      snprintf(d, sizeof(d), "Tilt sensor 0x%02X", gyroWhoAmI);   // chip id
+      drawText(d, a, b, c, "OK=orient MENU=back");
+      break;
+    }
+
+    case SCR_TILT_FLAT:
+      drawText("Orientation 1/2", "Rest it flat on the",
+               "table, face up.", orientMsg[0] ? orientMsg : "OK = capture",
+               "MENU = cancel");
+      break;
+
+    case SCR_TILT_RIGHT:
+      drawText("Orientation 2/2", "Tip it right: right",
+               "handle down ~30 deg", orientMsg[0] ? orientMsg : "OK = capture",
+               "MENU = cancel");
+      break;
+
+    case SCR_TILT_DONE:
+      snprintf(a, sizeof(a), "X=%s Y=%s Z=%s", axisName(tiltMap[0]),
+               axisName(tiltMap[1]), axisName(tiltMap[2]));
+      drawText("Orientation saved", a, "kept in flash", "", "OK = back");
+      break;
+
     case SCR_DIAG_BATTERY: {
       uint32_t sum = 0;
       for (int i = 0; i < 8; i++) sum += analogReadMilliVolts(PIN_VBAT);
@@ -1247,6 +1565,27 @@ void setup() {
     Serial.println("answering now. Sticks held centred. Check SDA, SCL and its 3.3 V.");
   } else {
     Serial.println("Sticks: ESP32 ADC on GPIO 36, 39, 34, 35");
+  }
+
+  // Tilt sensor. Same remembered-flag idea as the converter above, but the
+  // failure branch has to differ. A converter that goes missing leaves nothing
+  // safe to read, so that one faults. A gyro that goes missing just means the
+  // stick steers, which every board can do - so this reports it and carries on.
+  gyroExpected = prefs.getBool("hasgyro", false);
+  loadTiltMap();
+  gyroPresent  = probeGyro() && gyroBegin();
+  if (gyroPresent) {
+    if (!gyroExpected) prefs.putBool("hasgyro", true);
+    Serial.printf("Tilt: GY-521 at 0x%02X, chip id 0x%02X. Hold the right index switch to steer by tilt.\n",
+                  MPU6050_ADDR, gyroWhoAmI);
+  } else if (gyroWhoAmI >= 0) {
+    Serial.printf("Tilt: a device at 0x%02X answered with id 0x%02X, which is not an MPU-6050\n"
+                  "or a known relative. Steering stays on the right stick.\n", MPU6050_ADDR, gyroWhoAmI);
+  } else if (gyroExpected) {
+    Serial.println("Tilt: this controller has run with a GY-521 and it is not");
+    Serial.println("answering now. Steering stays on the right stick.");
+  } else {
+    Serial.println("Tilt: no GY-521 fitted, steering on the right stick");
   }
 
   display.clearBuffer();

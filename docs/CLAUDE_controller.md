@@ -37,7 +37,6 @@ ESPNOW_Gamepad_Controller/
 ├── Controller_Config.h             authoritative pin map
 ├── ESPNOW_Packets.h                byte-identical with the car repo
 ├── Controller_Bench/               divider-calibration sketch
-├── Controller_Tilt/                tilt-steering fork, GY-521
 ├── cad/                            shared: make_grip_g2.py, make_pod7.py,
 │   │                               make_stand.py, make_mk_drill.py
 │   ├── original_tub/               make_a16.py (A19 tub, L2 lids), make_jig.py (J5)
@@ -221,7 +220,7 @@ Namespace `gamepad`, shared by the bench sketch and the main firmware:
 | `cal` | `StickCal[4]` bytes | `Controller_Bench` menu `s`, ESP32-path firmware | both |
 | `cal16` | `StickCal[4]` bytes | ADS-path firmware | firmware |
 | `hasads` | bool | firmware, first boot that finds the converter | firmware |
-| `hasgyro` | bool | `Controller_Tilt`, first boot that finds the GY-521 | `Controller_Tilt` |
+| `hasgyro` | bool | first boot that finds the GY-521 | the firmware |
 | `vslope` / `voff` | float | `Controller_Bench` menu `b` | both |
 
 `StickCal` is `{min, mid, max, reverse}` per axis, in the order LY, LX, RY, RX.
@@ -243,20 +242,20 @@ so they are available on a finished controller.
 - **I2C & converter** is the one to reach for first on a new build: it lists
   what answered on the bus, names the stick source the firmware chose, and
   shows all four channels in volts.
-- **Tilt sensor** exists only in `Controller_Tilt`. It shows filtered roll and
+- **Tilt sensor** shows filtered roll and
   pitch, the accelerometer in g, and the engage state. The g line is how the
   axis mapping gets set: about `+1.00` appears on whichever axis points down.
 - Every screen except the main one transmits neutral, by construction
   (`screen != SCR_MAIN`), so nothing in Diagnostics can move a car.
 
-## Tilt steering, `Controller_Tilt/`
+## Tilt steering
 
-A fork of the main sketch in its own folder, so experimental code stays out of
-the firmware both controllers rely on. It is **not** a separate hardware
-target: the GY-521 is found at run time, so the fork runs correctly on a board
-with no sensor and tilt simply never engages. That is what will make folding it
-back into the main sketch safe once it proves out, which is the intended end
-state — treat the split as a sandbox, not a permanent fork.
+**Merged into the main sketch on 21 Dec 2026.** It was developed as a fork in
+`Controller_Tilt/`, which was a strict superset of the main sketch by then; the
+fork's `.ino` and `Controller_Config.h` replaced the root ones and the folder
+went to `archive/` (gitignored). The GY-521 is found at run time, so one
+firmware serves every controller: without a sensor tilt never engages.
+Background and wiring: `docs/tilt-steering.md`, `docs/diagrams/gy521-stack.svg`.
 
 - Engaged by holding the right index switch (GPIO 18, `PIN_SHOULDER_R`, free on
   the car side; the left one is turbo). The rising edge captures the attitude
@@ -430,7 +429,7 @@ state — treat the split as a sandbox, not a permanent fork.
 | `ESPNOW_Gamepad_Controller.ino` | Gamepad firmware, both controllers |
 | `Controller_Config.h` | Authoritative pin map and both constant sets (`ESP_*`, `ADS_*`) |
 | `Controller_Bench/` | Divider calibration (`vslope`/`voff`). Its stick calibration writes `cal`, so it is valid only for the first controller; most of the rest is now in the firmware's Diagnostics menu |
-| `Controller_Tilt/` | Tilt-steering fork: GY-521 under the ADS1115, engaged by the right index switch. Run-time detection, so it is safe on a board with no sensor. Its own `README.md` and `docs/gy521-stack.svg` |
+| `docs/tilt-steering.md` | Tilt steering in depth (was `Controller_Tilt/README.md`), with `docs/diagrams/gy521-stack.svg` |
 | `cad/narrow_tub/make_a20.py` | The narrow A20 tub and its L3 main plate and screen bezel; writes `consts_A20.json` for the grips. `make_jig20.py` beside it builds the J6 assembly platform |
 | `cad/make_mk_drill.py` | MK1: drill template for the two antenna-end holes on a MiniKit that has none. Registers on the USB end; holes 35.4 from it, 25.1 apart |
 | `cad/original_tub/make_a16.py` | The tub, A16 grips, main plate and screen bezel. Holds the constants every other script reads, and `TUB_REV` for the tub's engraving and export name |

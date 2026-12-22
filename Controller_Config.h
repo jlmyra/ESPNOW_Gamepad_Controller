@@ -126,4 +126,35 @@
 
 #define DEBUG_SERIAL         true   // Print status to Serial every 500 ms
 
+// ---------------------------------------------------------------------------
+// TILT CONTROL
+// ---------------------------------------------------------------------------
+// A GY-521 (MPU-6050) stacked under the ADS1115 on a 4-pin header. It joins the
+// I2C bus that is already there and adds no wire to the MiniKit, so a board
+// without one simply never answers and tilt stays off.
+#define MPU6050_ADDR         0x68   // AD0 open = low. 0x69 if AD0 is strapped high
+#define MPU6050_WHOAMI       0x68   // what register 0x75 should return
+
+// Hold this to steer by tilt; release and the stick has it back. Pressing
+// captures the attitude you are already holding as neutral, so it does not
+// matter how you happen to be sitting. SHOULDER_L is turbo on the car.
+#define PIN_TILT_ENGAGE      PIN_SHOULDER_R
+
+#define TILT_FULL_DEG        10.0f  // tilt from neutral that means full lock
+#define TILT_DEADBAND_DEG     2.0f  // ignored either side of neutral
+#define TILT_SETTLE_S        0.4f   // s for gravity to correct the gyro's drift.
+                                    // Shorter = snappier return, more bump noise
+#define TILT_EXPO            0.0f   // response curve, 0 = linear .. 1 = strongest.
+                                    // 0.3-0.5: small tilts gentle, same full lock
+
+// Which filtered angle steers, and which way round. Both are settable at the
+// bench rather than by guesswork: open Diagnostics > Tilt sensor, hold the
+// controller level, and roll it to the right. If the figure that moves is
+// PITCH rather than ROLL, set TILT_STEER_FROM_PITCH to 1. If it moves the
+// wrong way, set TILT_STEER_INVERT to 1. The g line on the same screen reads
+// about +1.00 on whichever axis is pointing down, which tells you how the
+// chip is sitting without opening a datasheet.
+#define TILT_STEER_FROM_PITCH   0
+#define TILT_STEER_INVERT       0
+
 #endif // CONTROLLER_CONFIG_H

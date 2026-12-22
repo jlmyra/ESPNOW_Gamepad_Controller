@@ -1,17 +1,15 @@
-# Controller_Tilt
+# Tilt steering
 
-Steer the car by tilting the controller, using a GY-521 (MPU-6050) stacked
-under the ADS1115.
+Steer the car by tilting the controller, using a GY-521 (MPU-6050).
 
-This is a fork of `ESPNOW_Gamepad_Controller.ino`, kept as a separate sketch
-folder so experimental code stays out of the firmware you rely on. It is not a
-different hardware target: the tilt sensor is detected at run time, so this
-sketch runs correctly on a controller that has no GY-521 fitted — tilt simply
-never engages and the stick steers, exactly as it does today.
+Part of the main sketch, `ESPNOW_Gamepad_Controller.ino`, since 21 Dec 2026 (it
+was developed in a separate `the main sketch/` sketch folder until then). The
+sensor is detected at run time, so the same firmware runs on a controller with
+no GY-521 fitted: tilt simply never engages and the stick steers.
 
-That is also why this is a sandbox rather than a permanent split. Once tilt
-proves out, the sensible end state is folding it back into the main sketch.
-Run-time detection is what makes that merge safe.
+On the original tub the GY-521 is stacked under the ADS1115
+(`diagrams/gy521-stack.svg`); on the narrow tub it sits on the floor of the
+left wing, turned 90 degrees - run the orientation set-up once (README).
 
 ## How it works
 
@@ -73,7 +71,7 @@ Wiring it to throttle afterwards is a mapping change, not new plumbing.
 
 ## Hardware
 
-See `docs/gy521-stack.svg`. In short: a 4-pin header joins the two boards —
+See `diagrams/gy521-stack.svg`. In short: a 4-pin header joins the two boards —
 VCC, GND, SCL, SDA — and no new wire reaches the MiniKit. Three devices on the
 bus, no address conflict: OLED `0x3C`, ADS1115 `0x48`, MPU-6050 `0x68`.
 
