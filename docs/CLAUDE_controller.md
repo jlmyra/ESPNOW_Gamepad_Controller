@@ -33,7 +33,7 @@ requires. Everything else hangs off that.
 
 ```
 ESPNOW_Gamepad_Controller/
-├── ESPNOW_Gamepad_Controller.ino   firmware, both controllers
+├── ESPNOW_Gamepad_Controller.ino   firmware, every controller (tilt included)
 ├── Controller_Config.h             authoritative pin map
 ├── ESPNOW_Packets.h                byte-identical with the car repo
 ├── Controller_Bench/               divider-calibration sketch
@@ -168,12 +168,20 @@ receivers tell the packet types apart by length.
 ## Hardware
 
 MiniKit, 2.42" SSD1309 OLED (I2C), two Hall thumbsticks on dbenoy breakout
-boards, ADS1115 converter, optionally a GY-521 (MPU-6050) stacked beneath it,
-Adafruit bq25185 3.3 V buck charger (#6092), 1S LiPo, SS12F15G5 slide switch.
+boards, ADS1115 converter, optionally a GY-521 (MPU-6050), Adafruit bq25185
+3.3 V buck charger (#6092), 1S LiPo, SS12F15G5 slide switch.
 
-**Two controllers run this firmware.** The first reads its stick axes on the
-ESP32's own converter. The second reads them through an ADS1115 on the I2C bus
-and leaves GPIO 34–39 unconnected. One build serves both; see *Stick input*.
+**Four controllers run this firmware (Dec 2026), one build for all.**
+- **#1** (the grandson's, original tub) reads its sticks on the ESP32's own
+  converter: no ADS1115, no GY-521. Don't change it without asking.
+- **The others read the sticks through an ADS1115** and leave GPIO 34–39
+  unconnected; see *Stick input*.
+- **GY-521:** #2 (original tub) has one stacked under its ADS1115 on a 4-pin
+  header; #4, the first narrow A20 controller (built 21 Dec 2026 on a re-used
+  MiniKit), has one flat on the left-wing floor, turned 90 degrees, wired with
+  four wires to the bus, its orientation set once in Diagnostics > Tilt sensor.
+- Without a GY-521, tilt never engages and the Tilt sensor page says
+  "no GY-521 fitted".
 
 **Connect screen header:** `Connect  3.95V  OK` - the controller battery, inverted
 below `VBAT_LOW_V`, `USB` when no pack is detected; `OK` only once a car is listed.
@@ -190,8 +198,9 @@ below `VBAT_LOW_V`, `USB` when no pack is detected; `OK` only once a car is list
 
 GPIO 33 is free, and so are 34, 35, 36 and 39 on the ADS controller. The OLED
 (0x3C) and the ADS1115 (0x48) both sit on GPIO 21/22, so two wires land on each
-of those pins. A GY-521 (0x68) is a third device on that bus but adds no third
-wire — it stacks under the ADS1115 on a 4-pin header. Battery sense is the only analog input left on ADC1 — ADC2 is
+of those pins. A GY-521 (0x68) is a third device on that bus: on the original tub it stacks
+under the ADS1115 on a 4-pin header and adds no wire to the MiniKit; on the
+narrow tub it has its own four wires to the bus. Battery sense is the only analog input left on ADC1 — ADC2 is
 unusable while the radio is on, so never move an analog input there.
 
 ## Stick input: two paths, chosen at boot
@@ -221,6 +230,7 @@ Namespace `gamepad`, shared by the bench sketch and the main firmware:
 | `cal16` | `StickCal[4]` bytes | ADS-path firmware | firmware |
 | `hasads` | bool | firmware, first boot that finds the converter | firmware |
 | `hasgyro` | bool | first boot that finds the GY-521 | the firmware |
+| `tiltmap` | 3 x int8 | Diagnostics > Tilt sensor > OK (orientation set-up) | the firmware |
 | `vslope` / `voff` | float | `Controller_Bench` menu `b` | both |
 
 `StickCal` is `{min, mid, max, reverse}` per axis, in the order LY, LX, RY, RX.
@@ -242,9 +252,10 @@ so they are available on a finished controller.
 - **I2C & converter** is the one to reach for first on a new build: it lists
   what answered on the bus, names the stick source the firmware chose, and
   shows all four channels in volts.
-- **Tilt sensor** shows filtered roll and
-  pitch, the accelerometer in g, and the engage state. The g line is how the
-  axis mapping gets set: about `+1.00` appears on whichever axis points down.
+- **Tilt sensor** shows filtered roll and pitch, the accelerometer in g, and
+  the engage state; its title carries the chip ID (`Tilt sensor 0x68`). **OK
+  runs the orientation set-up** (rest flat, OK; tip right, OK), saved as
+  `tiltmap`. A rejected chip shows "GY-521 not accepted" with its ID.
 - Every screen except the main one transmits neutral, by construction
   (`screen != SCR_MAIN`), so nothing in Diagnostics can move a car.
 
@@ -401,6 +412,23 @@ Background and wiring: `docs/tilt-steering.md`, `docs/diagrams/gy521-stack.svg`.
   both lines one drop below the rail. Measure rails in ohms and read the
   number. A continuity beeper tells you nothing at 100 kΩ.
 
+- **The GY-521 is looked for once, at boot.** A wire that is not making contact
+  at that moment leaves tilt off until the next power-up, even after the
+  contact is good. "GY-521 not answering" on a board whose I2C scan does list
+  0x68 is that: power-cycle, and reflow its four joints if it recurs (#4, 21
+  Dec 2026).
+- **A re-used MiniKit keeps its old NVS.** `hasgyro`, `hasads`, `cal`,
+  `vslope`/`voff` survive a reflash, so a board from another project can say
+  "not answering" rather than "not fitted", or carry an old divider fit. Check
+  Diagnostics > Battery's `cal` line against the build's own bench fit.
+- **"USB" in the Connect header on battery = IO32 sees under 1 V.** On #4 the
+  divider's leads were touching the ESP32 module's grounded shield can (pin
+  read 142 mV). Keep the divider away from the can - build it at the
+  charger's BAT pad and run one wire to IO32, or Kapton the can.
+- **Menus scrolling on their own = the right stick's VERT not connected.**
+  Navigation reads AX_RY; an unconnected ADS input floats (~5000 counts against
+  ~13000 at rest). On #4 the stick board's VERT pins were simply unsoldered.
+
 ## Pin Safety Rules
 
 **Input-only ADC pins:**
@@ -426,7 +454,7 @@ Background and wiring: `docs/tilt-steering.md`, `docs/diagrams/gy521-stack.svg`.
 
 | File | Purpose |
 |------|---------|
-| `ESPNOW_Gamepad_Controller.ino` | Gamepad firmware, both controllers |
+| `ESPNOW_Gamepad_Controller.ino` | Gamepad firmware, every controller; tilt steering built in |
 | `Controller_Config.h` | Authoritative pin map and both constant sets (`ESP_*`, `ADS_*`) |
 | `Controller_Bench/` | Divider calibration (`vslope`/`voff`). Its stick calibration writes `cal`, so it is valid only for the first controller; most of the rest is now in the firmware's Diagnostics menu |
 | `docs/tilt-steering.md` | Tilt steering in depth (was `Controller_Tilt/README.md`), with `docs/diagrams/gy521-stack.svg` |
