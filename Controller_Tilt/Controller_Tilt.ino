@@ -77,6 +77,7 @@ bool stickFault = false;
 
 // ---- tilt (GY-521) --------------------------------------------------------
 bool  gyroPresent  = false;   // answered at MPU6050_ADDR this boot
+int   gyroWhoAmI   = -1;      // WHO_AM_I the chip gave at boot, -1 = no reply
 bool  gyroExpected = false;   // this board has run with one before
 bool  tiltEngaged  = false;   // engage button held right now
 float tiltRoll = 0, tiltPitch = 0;                // filtered, degrees
@@ -407,10 +408,20 @@ bool mpuReadBytes(uint8_t reg, uint8_t *buf, uint8_t n) {
 // WHO_AM_I, not a bare address probe. Nothing else should sit at 0x68 - the
 // ADS is at 0x48 and the OLED at 0x3C - but a bare ACK would be satisfied by
 // any stray device, and steering off one is not worth risking.
+// WHO_AM_I replies accepted.  GY-521 boards carry the genuine MPU-6050 (0x68)
+// or one of its relatives, which keep the accel/gyro data and the config
+// registers this sketch uses in the same places: MPU-6500 0x70, MPU-9250 0x71,
+// MPU-9255 0x73.  Anything else at 0x68 (an RTC, say) is refused, so it can
+// never end up steering.
+const uint8_t GYRO_IDS[] = {MPU6050_WHOAMI, 0x70, 0x71, 0x73};
+
 bool probeGyro() {
   uint8_t who = 0;
+  gyroWhoAmI = -1;
   if (!mpuReadBytes(0x75, &who, 1)) return false;
-  return who == MPU6050_WHOAMI;
+  gyroWhoAmI = who;
+  for (uint8_t id : GYRO_IDS) if (who == id) return true;
+  return false;
 }
 
 const float GYRO_LSB_PER_DPS = 32.8f;   // counts per deg/s at +/-1000 (GYRO_CONFIG 0x10)
@@ -498,6 +509,7 @@ void tiltUpdate() {
   uint8_t b[14];
   if (!mpuReadBytes(0x3B, b, 14)) {
     gyroPresent = false;          // gone mid-run: the stick takes over
+    gyroWhoAmI  = -1;             // so the screen says "not answering"
     tiltEngaged = false;
     Serial.println("Tilt: GY-521 stopped answering, steering back on the stick");
     return;
@@ -1409,9 +1421,12 @@ void drawScreen() {
 
     case SCR_DIAG_TILT: {
       if (!gyroPresent) {
+        if (gyroWhoAmI >= 0) snprintf(c, sizeof(c), "chip id 0x%02X unknown", gyroWhoAmI);
+        else c[0] = 0;
         drawText("Tilt sensor",
-                 gyroExpected ? "GY-521 not answering" : "no GY-521 fitted",
-                 "steering on the stick", "", "OK = back");
+                 gyroWhoAmI >= 0 ? "GY-521 not accepted"
+                 : gyroExpected  ? "GY-521 not answering" : "no GY-521 fitted",
+                 "steering on the stick", c, "OK = back");
         break;
       }
       snprintf(a, sizeof(a), "roll%+.1f pitch%+.1f", tiltRoll, tiltPitch);
@@ -1425,7 +1440,8 @@ void drawScreen() {
       else             snprintf(c, sizeof(c), "gyr%+4.0f%+4.0f %2dms",
                                 tiltRollRate, tiltG[1] / GYRO_LSB_PER_DPS,
                                 (int)(tiltDt * 1000.0f + 0.5f));
-      drawText("Tilt sensor", a, b, c, "OK=orient MENU=back");
+      snprintf(d, sizeof(d), "Tilt sensor 0x%02X", gyroWhoAmI);   // chip id
+      drawText(d, a, b, c, "OK=orient MENU=back");
       break;
     }
 
@@ -1560,7 +1576,11 @@ void setup() {
   gyroPresent  = probeGyro() && gyroBegin();
   if (gyroPresent) {
     if (!gyroExpected) prefs.putBool("hasgyro", true);
-    Serial.println("Tilt: GY-521 at 0x68. Hold the right index switch to steer by tilt.");
+    Serial.printf("Tilt: GY-521 at 0x%02X, chip id 0x%02X. Hold the right index switch to steer by tilt.\n",
+                  MPU6050_ADDR, gyroWhoAmI);
+  } else if (gyroWhoAmI >= 0) {
+    Serial.printf("Tilt: a device at 0x%02X answered with id 0x%02X, which is not an MPU-6050\n"
+                  "or a known relative. Steering stays on the right stick.\n", MPU6050_ADDR, gyroWhoAmI);
   } else if (gyroExpected) {
     Serial.println("Tilt: this controller has run with a GY-521 and it is not");
     Serial.println("answering now. Steering stays on the right stick.");

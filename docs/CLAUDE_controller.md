@@ -291,7 +291,14 @@ state — treat the split as a sandbox, not a permanent fork.
   that takes up gravity becomes Y); X = Y x Z, so a mirrored map is impossible.
   Applied to accel and gyro right after the read, so the roll maths is
   unchanged. Nothing saved = {+1,+2,+3}, the A19 mount. Added 18 Dec 2026 for
-  the A20 tub's rotated GY-521; not yet run on hardware.
+  the A20 tub's rotated GY-521; working on the narrow controller (21 Dec 2026).
+- **WHO_AM_I accepts the MPU-6050 family:** 0x68 (MPU-6050), 0x70 (MPU-6500),
+  0x71 (MPU-9250), 0x73 (MPU-9255) - same data and config registers. Anything
+  else at 0x68 is refused. The ID read at boot is printed on serial and in the
+  Tilt sensor screen's title (`Tilt sensor 0x68`); a refused chip shows
+  "GY-521 not accepted" with its ID. (Added while chasing a "not answering"
+  on the narrow controller that turned out to be a poor contact at boot - its
+  chip is a genuine 0x68.)
 - `TILT_DEADBAND_DEG` 2 and `TILT_FULL_DEG` 10 (tuned on the car, 16 Dec 2026):
   a wrist at rest wanders more than a thumb, and the range beyond the deadband
   is rescaled so the first degree of real movement is not a jump. `TILT_EXPO`

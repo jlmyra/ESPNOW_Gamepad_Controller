@@ -100,6 +100,8 @@ the cars (December 2026); response is on a par with the stick.
   A controller with nothing saved uses the original A19 mount. The narrow tub
   needs this once, since its GY-521 is turned 90 degrees. Afterwards, check that
   roll reads positive when turned clockwise.
+- The Tilt sensor screen's title shows the chip ID (`Tilt sensor 0x68`).
+  MPU-6050 relatives (0x70, 0x71, 0x73) are accepted too.
 - Tuning is in `Controller_Tilt/Controller_Config.h`:
 
 | Setting | Default | Effect |
