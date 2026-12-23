@@ -1,40 +1,15 @@
 # Controller wiring chart
 
-ESP32 MiniKit gamepad for the RC car. Checked against the plan's MiniKit pin table, the parts sheet, and the charger and buzzer datasheets on 15 November 2026.
+ESP32 MiniKit gamepad for the RC cars. One firmware runs on every controller. The original wide tub (A19) and the narrow tub (A20) share the wiring; where they differ is marked, and *Narrow tub* below lists the differences.
 
-  - **18 pins** — in use, none used twice, none on a boot-sensitive pin
-  - **1 pin to drop** — charge status on GPIO 33: the charger has no pad for it
-  - **2 parts to add** — 0.1 µF capacitor (needed), 100 Ω resistor (optional)
+## Standing notes
 
-## What the check found
-
-1.  **[Change] One distribution strip, in the left wing**
-    
-    The ADS1115 mounts at x 109.6 to 137.5, plan y 49.2 to 66.5 — the space the right strip occupied. The right strip is dropped rather than rehomed, and every quiet load runs back to the single strip in the left wing: both sticks, the OLED and the ADS1115. Each load gets its own pair, so no joint carries more than the strip's own copper does. The cost is length — the right stick's supply pair grows by about 65 mm a wire, the OLED's by 50, and the ADS pair is a 170 mm cut. Rail noise does not reach the conversion: the ADS1115 measures against an internal reference, not its supply.
-
-2.  **[Change] Charge status cannot be wired**
-    
-    The plan gives GPIO 33 to a charge-status signal. The charger's pads are VIN, VU, D−, D+, G, BAT, 3V and EN; charging is shown only by its orange LED. Leave GPIO 33 unconnected and keep that input switched off in the sketch.
-
-3.  **[Add] 0.1 µF capacitor on the battery-sense pin**
-    
-    From GPIO 32 to ground, next to the two 100 kΩ resistors. Without it the reading is noisy, because the divider is too high-resistance for the ESP32's converter to sample cleanly. It is not on the parts sheet yet.
-
-4.  **[Optional] 100 Ω resistor in series with the buzzer**
-    
-    The piezo behaves like a small capacitor, so each edge of the tone draws a short current spike from GPIO 25. A resistor limits it and costs almost no volume. At 3.3 V the buzzer will be quieter than its 85 dB rating, which is given for 5 V.
-
-5.  **[Rule] Switch off before plugging in the MiniKit's own USB**
-    
-    With the slide switch on, the charger and the MiniKit's regulator would both drive the 3.3 V rail. Charging through the charger's USB-C socket is fine in either switch position.
-
-6.  **[Note] The divider stays connected when the controller is off**
-    
-    It draws about 21 µA, which would take years to empty the battery, and the 100 kΩ resistor keeps the current into the unpowered ESP32 harmless.
-
-7.  **[Corrected] The ESP32's converter loses most of one direction, not "the last few percent"**
-    
-    Espressif's suggested input range at 11/12 dB attenuation is 150 to 2450 mV, not 0 to 3.3 V. Measured on these sticks at 3.2 V with a 1700 mV centre, the positive direction goes flat at about 47 % of travel and the negative at about 79 %. The sensors themselves are clean — their output changes monotonically all the way to both endpoints. This is why the ADS1115 is in the build. An earlier version of this page said the ESP32 reads accurately to about 3.1 V; that is roughly where it hard-saturates, not where it stops being linear.
+1.  **0.1 µF capacitor on the battery-sense pin.** From GPIO 32 to ground, next to the two 100 kΩ resistors. Without it the reading is noisy: the divider is too high-resistance for the ESP32's converter to sample cleanly.
+2.  **Optional: 100 Ω in series with the buzzer.** The piezo behaves like a small capacitor, so each edge of the tone draws a short current spike from GPIO 25. A resistor limits it and costs almost no volume.
+3.  **Switch off before plugging in the MiniKit's own USB.** With the slide switch on, the charger and the MiniKit's regulator would both drive the 3.3 V rail. Charging through the charger's USB-C socket is fine in either switch position.
+4.  **The divider stays connected when the controller is off.** It draws about 21 µA, which would take years to empty the battery.
+5.  **Keep the divider clear of the ESP32 module's metal can.** The can is grounded. On controller #4 a leaning divider touched it, IO32 read 142 mV and the Connect screen showed "USB" on battery. Build it at the charger's BAT pad and run one wire to IO32, or put Kapton over the can.
+6.  **Solder every header pin.** Unsoldered VERT pins on a stick board leave that ADS input floating; on the right stick the menus then scroll on their own.
 
 ## Wiring diagram
 
@@ -42,7 +17,7 @@ ESP32 MiniKit gamepad for the RC car. Checked against the plan's MiniKit pin tab
 
 — analog signal — switch or logic signal — I2C — 3.3 V — ground — battery voltage
 
-**The four stick axes stop at the ADS1115.** They reach the MiniKit only as I2C, on GPIO 21 and 22, shared with the screen — so two wires land on each of those two pins. The stick clicks bypass the converter and go straight to the MiniKit; the left one steps around the block rather than through it. GPIO 34, 35, 36 and 39 are free now that the converter has the axes. Every other input is one wire to a MiniKit pin plus a wire to ground. Ground and 3.3 V connections to each part are written in its box instead of drawn, to keep the signal wires readable. The power switch grounds the charger's EN pad, which turns the 3.3 V output off.
+**The four stick axes stop at the ADS1115.** They reach the MiniKit only as I2C, on GPIO 21 and 22, shared with the screen — so two wires land on each of those two pins. The stick clicks bypass the converter and go straight to the MiniKit; the left one steps around the block rather than through it. GPIO 34, 35, 36 and 39 are free now that the converter has the axes. Every other input is one wire to a MiniKit pin plus a wire to ground. Ground and 3.3 V connections to each part are written in its box instead of drawn, to keep the signal wires readable. The power switch grounds the charger's EN pad, which turns the 3.3 V output off. Not drawn: the optional GY-521 tilt sensor, a fourth device on the same I2C pair (see the chart).
 
 ## Where each wire lands on the MiniKit
 
@@ -58,25 +33,31 @@ Pin positions are redrawn from the MH-ET LIVE MiniKit pinout diagram you supplie
 | --- | --- | --- | --- | --- |
 | **Power** |  |  |  |  |
 | Battery | JST-PH plug | Charger BATT socket | — | Red to +, black to −. Check against the + / − marks before plugging in. |
-| Charger | 3V pad | MiniKit 3V3 pin | — | Also feeds both sticks and the OLED. |
+| Charger | 3V pad | MiniKit 3V3 pin | — | Also feeds the strip, and from it the sticks, OLED and converter. |
 | Charger | G pad | MiniKit GND | — | One common ground for every part. |
 | Charger | EN pad | Slide switch, centre lug | — | SS12F15G5 on the back wall. The outer lug the knob selects at OFF returns to the charger G pad; the other outer lug stays empty. Meter which is which before soldering. EN grounded = controller off; the battery still charges. |
 | Charger | BAT pad | 100 kΩ resistor R1 | — | Top of the battery divider. |
 | Divider | R1 / R2 junction | MiniKit | 32 | R2 (100 kΩ) and a 0.1 µF capacitor both go from this junction to GND. |
-| **Sticks (HW-504 now, Hyperkin later)** |  |  |  |  |
+| **Hall thumbsticks (dbenoy breakouts; JP1: VCC, VERT, HORZ, SEL, GND)** |  |  |  |  |
 | Left stick | HORZ | ADS1115 | A0 | Analog. No longer a MiniKit pin. |
 | Left stick | VERT | ADS1115 | A1 | Analog. |
-| Left stick | SEL | MiniKit | 4 | Click. Internal pull-up. Unchanged. |
+| Left stick | SEL | MiniKit | 4 | Click. Internal pull-up. Also arms reverse on the car. |
 | Right stick | HORZ | ADS1115 | A2 | Analog. |
 | Right stick | VERT | ADS1115 | A3 | Analog. |
-| Right stick | SEL | MiniKit | 16 | Click. Internal pull-up. Unchanged. |
+| Right stick | SEL | MiniKit | 16 | Click. Internal pull-up. |
 | Both sticks | VCC and GND | 3.3 V rail and GND | — | The pin marked +5V goes to 3.3 V, never 5 V. |
 | **ADS1115 converter** |  |  |  |  |
-| ADS1115 | VDD | 3.3 V, left strip | — | Its own supply only. Nothing else lands on this pad. |
-| ADS1115 | GND | Ground, left strip | — | Its own ground, plus the ADDR bridge. |
+| ADS1115 | VDD | 3.3 V, strip | — | Its own supply only. Nothing else lands on this pad. |
+| ADS1115 | GND | Ground, strip | — | Its own ground, plus the ADDR bridge. |
 | ADS1115 | SDA | MiniKit | 21 | Shares the bus with the OLED; two wires land on this pin. ADS is 0x48, OLED 0x3C. |
 | ADS1115 | SCL | MiniKit | 22 | Two wires on this pin as well. |
 | ADS1115 | ADDR | Its own GND pad | — | Sets 0x48. A solder bridge on the board, not a harness wire. ALRT is left open. |
+| **GY-521 tilt sensor (optional)** |  |  |  |  |
+| GY-521 | VCC | 3.3 V, strip | — | Original tub: VCC, GND, SCL, SDA reach it on a 4-pin header under the ADS1115. Narrow tub: four wires of its own. |
+| GY-521 | GND | Ground, strip | — | |
+| GY-521 | SDA | MiniKit | 21 | Third device on this pin. MPU-6050 at 0x68 (AD0 open). |
+| GY-521 | SCL | MiniKit | 22 | |
+| GY-521 | AD0, INT, XDA, XCL | — | — | Leave empty. A longer header strip would tie AD0 and INT into the ADS1115's ADDR and A0. |
 | **Display** |  |  |  |  |
 | OLED | SDA | MiniKit | 21 | Read the silk on the board; pin order varies between makers. |
 | OLED | SCL | MiniKit | 22 |  |
@@ -87,7 +68,7 @@ Pin positions are redrawn from the MH-ET LIVE MiniKit pinout diagram you supplie
 | Toggle B | Up lug | MiniKit | 27 | Centre lug to GND. |
 | Toggle B | Down lug | MiniKit | 14 |  |
 | Left index switch | NO terminal | MiniKit | 17 | D2F-01L: COM to GND, NC left empty. |
-| Right index switch | NO terminal | MiniKit | 18 | D2F-01L: COM to GND, NC left empty. |
+| Right index switch | NO terminal | MiniKit | 18 | D2F-01L: COM to GND, NC left empty. Held = tilt steering (with a GY-521). |
 | MENU button | One leg | MiniKit | 19 | Opposite-corner leg to GND. |
 | OK button | One leg | MiniKit | 23 | Opposite-corner leg to GND. |
 | **Sound** |  |  |  |  |
@@ -97,17 +78,15 @@ Pin positions are redrawn from the MH-ET LIVE MiniKit pinout diagram you supplie
 
   - **GPIO 33** is free for a later input, such as a trim knob.
   - **GPIO 0, 2, 5, 12 and 15** affect how the ESP32 starts up; nothing is wired to them. GPIO 2 also drives the MiniKit's blue LED.
-  - **GPIO 34, 35, 36 and 39** are now free. They carried the four stick axes until the ADS1115 took them over. They are input-only with no pull-ups, so they suit another analog input rather than a switch.
+  - **GPIO 34, 35, 36 and 39** are free on every controller with an ADS1115 (all but #1, which still reads its sticks on them). They are input-only with no pull-ups, so they suit another analog input rather than a switch.
 
-## Parts check
+## Parts
 
-  - **On the parts sheet and wired above:** MiniKit, two sticks, OLED, two toggles, two D2F-01L switches, MENU and OK buttons with caps, buzzer, battery, charger, slide switch, two 100 kΩ resistors, wire.
-  - **Added at A16:** one ADS1115 breakout (Adafruit footprint, 27.94 × 17.27 mm, two M2 holes 22.86 mm apart). **No longer needed:** the right-hand perfboard strip — the ADS1115 has its space, and the left strip now feeds the whole build.
-  - **Missing from the sheet:** one 0.1 µF ceramic capacitor; one 100 Ω resistor if you want the buzzer safeguard.
+  - **Boards:** MiniKit, ADS1115 breakout (27.94 × 17.27 mm, two M2 holes 22.86 apart), 2.42" SSD1309 OLED, two Hall sticks on dbenoy breakouts, Adafruit bq25185 charger (#6092), optional GY-521.
+  - **Switches:** two toggles, two D2F-01L index switches in the trigger pod, MENU and OK buttons with caps, SS12F15G5 slide switch.
+  - **Other:** 1S LiPo, piezo buzzer, two 100 kΩ resistors, one 0.1 µF capacitor, optional 100 Ω, a 10 × 4 hole perfboard strip, 30 AWG and 26 AWG wire.
 
-Not checked: the pin numbers inside the ESPNOW_Gamepad_Controller sketch and the Cirkit drawing, which were not available for this review. The plan's first pin table (GPIO 1 to 18) is for the ESP32-S3 board and does not apply to this build.
-
-## Inside the controller
+## Inside the controller — original tub (A19)
 
 Looking straight down into the open tub, back wall at the top, grip end toward you, drawn to scale from the A11 model and the Hall breakout gerbers. Dashed outlines sit above the floor: the charger on its posts over the battery, and the screen hanging from the bezel.
 
@@ -141,6 +120,17 @@ It costs nothing electrically because the only meaningful current in the build i
 
 **The two tight spots.** The battery bay wall ends at x 79.7 and the MiniKit starts at x 80, so there is no floor gap on its left side; those wires ride over the top of the bay wall, which stands 5 mm proud of the board. And above y 46 the shoulders pull the cavity in to x 25–115 while the MiniKit already reaches 112.1, making channel D a slot 2.9 mm wide. It is open upward so the bundle stacks rather than spreads; 30 AWG PTFE at about 0.7 mm outside diameter puts twelve wires at roughly 2.8 mm.
 
+## Narrow tub (A20): what changes
+
+![narrow tub layout](diagrams/narrow-tub-layout.png)
+
+The wiring is the same — same pins, same devices — but three boards move, so the routing channels and the cut list above do not apply. Measure wires in the tub.
+
+  - **Distribution strip:** rides on the piezo in the right wing instead of sitting in the left corner. The piezo lies port-down over the floor grille with the strip soldered to its ground pin.
+  - **ADS1115:** stands on edge against the right wall, parts facing in, header edge up, VDD end toward the handle. Three 1.5 mm pads; one M2×4 into the upper pad; the right corner lid post holds the lower end. Wire it and screw it in before the right stick board goes down — the screwdriver comes in from the stick bay.
+  - **GY-521:** flat on two posts on the floor of the left wing, turned 90°, header toward the left stick; its four wires run to the strip and to GPIO 21/22. File its corners if they touch the wall or the corner post. After first power-up run Diagnostics → Tilt sensor → OK (rest flat, OK; tip right, OK) once.
+  - **Lid:** two extra screws at the joint between the main plate and the screen bezel; nothing to wire.
+
 ## Build order
 
 Each step puts in parts that would be unreachable, or would trap a wire, if left until later.
@@ -154,13 +144,13 @@ Each step puts in parts that would be unreachable, or would trap a wire, if left
       
     Two things silently throw the fit away. **"Erase All Flash Before Sketch Upload" must stay off** for the reflash. And both sketches must be built with the same board selection and **the same partition scheme**, or the NVS partition lands at a different offset and the stored keys are gone. Full procedure below.
 2.  **Back-wall parts first**  
-    Slide switch, both toggles and the piezo. They are the only parts you cannot reach once the charger and MiniKit are in. Push the slide switch through from outside and secure it with its nuts, seat the toggles, press the piezo into its cradle with the leads pointing back into the tub. While the switch is still loose, meter which outer lug the knob selects at OFF: that is the one that goes to ground.
+    Slide switch, both toggles and the piezo. They are the only parts you cannot reach once the charger and MiniKit are in. Push the slide switch through from outside and secure it with its nuts, seat the toggles, press the piezo into its cradle with the leads pointing back into the tub (narrow tub: the piezo goes on the floor with the strip instead, at step 4). While the switch is still loose, meter which outer lug the knob selects at OFF: that is the one that goes to ground.
 3.  **Pre-wire on the bench**  
     Solder the full cut length to every component before it goes in. The stick breakouts have 4 mm of clearance underneath once mounted — you will not be soldering JP1 in place.  
       
-    If you are binding wires into looms, **thread the sleeves on before the second end is soldered**: a 5 mm collar will not go onto a bundle that is captive at both ends. Short lengths of heat-shrink used *unshrunk* make good collars — 2 mm bore passes four 30 AWG wires, 1.5 mm a pair. Left unshrunk they still let a bundle flatten into a narrow channel, where a shrunk collar locks a round cross-section that will not. Thread on one or two more than you think you need. Do any actual shrinking on the J2 platform, never in the tub: PLA softens around 60 °C and a heat gun runs far above that.
+    If you are binding wires into looms, **thread the sleeves on before the second end is soldered**: a 5 mm collar will not go onto a bundle that is captive at both ends. Short lengths of heat-shrink used *unshrunk* make good collars — 2 mm bore passes four 30 AWG wires, 1.5 mm a pair. Left unshrunk they still let a bundle flatten into a narrow channel, where a shrunk collar locks a round cross-section that will not. Thread on one or two more than you think you need. Do any actual shrinking on the assembly jig (J5, or J6 for the narrow tub), never in the tub: PLA softens around 60 °C and a heat gun runs far above that.
 4.  **Make up the strip**  
-    A 10 × 4 hole scrap of perfboard, about 25 × 10 mm, for the left wing. One row for 3.3 V, another for ground. It sits flat in the corner with 19.6 mm of headroom, so stand-offs or a dab of VHB is enough. There is no right-hand strip since A16: the ADS1115 has that space, and the right-hand loads run back across to this one.  
+    A 10 × 4 hole scrap of perfboard, about 25 × 10 mm, for the left wing (narrow tub: soldered onto the piezo's ground pin, which then lies port-down on the right-wing floor). One row for 3.3 V, another for ground. It sits flat in the corner with 19.6 mm of headroom, so stand-offs or a dab of VHB is enough. There is no right-hand strip since A16: the ADS1115 has that space, and the right-hand loads run back across to this one.  
       
     **Thread a bare solid wire down each row rather than bridging pad to pad.** 22 AWG tinned copper, through the holes, soldered along its length. This matters more than it sounds. On a bridged strip the mechanical joint and the electrical connection are two separate things: a wire can be soldered firmly into its own hole and still sit on an island, because what joins that pad to the rail is a different bead of solder that may not have flowed. It looks right, it holds a tug, and it conducts nothing. With a bus wire there is only one joint, so soldering the wire to it *is* connecting it — and the extra thermal mass makes landing 30 AWG easier, not harder.  
       
@@ -176,7 +166,7 @@ Each step puts in parts that would be unreachable, or would trap a wire, if left
 9.  **MiniKit last of the boards**  
     Its left pin row sits against the battery bay wall with 0.3 mm of gap, so those wires drop in over the top of the wall. Land them before the board is screwed down, and do the right pin row before the right stick board blocks the slot. That wall is a printed edge and its layer lines are mildly abrasive, so a longer sleeve, 10 to 15 mm, where the loom crosses it does bundling and abrasion protection in one.
 10. **ADS1115 in the right wing**  
-    Two M2 screws into the posts at x 112.07 and 134.93, hole line at plan y 52. Solder its wires before mounting: the board cantilevers off one edge and the third pad only steadies it. Bridge ADDR to its own GND pad for address 0x48. Its supply pair runs back to the single strip in the left wing, as does everything else on this side of the tub.
+    Narrow tub: on edge against the right wall, see *Narrow tub*, and before the right stick board. Original tub: two M2 screws into the posts at x 112.07 and 134.93, hole line at plan y 52. Solder its wires before mounting: the board cantilevers off one edge and the third pad only steadies it. Bridge ADDR to its own GND pad for address 0x48. Its supply pair runs back to the single strip in the left wing, as does everything else on this side of the tub.
 11. **Stick boards, buttons and pod**  
     Pod wires up through the floor holes first, then the buttons, then the breakouts last so their harnesses lie in the space underneath. The breakouts are symmetric left to right, so either board fits either side; the JP1 mark engraved on the floor shows which end the connector goes.
 12. **Domes go on AFTER the plate**  
@@ -207,43 +197,33 @@ Do this with the case still open. Several of these are awkward or impossible onc
 6.  **Divider reading**  
     A check now, not a procedure — the fit was made at step 1 of the build order, before installation. Diagnostics → Battery should show a `cal` line carrying your stored slope and offset rather than falling back to the nominal 2.000 ratio, and the pack voltage it reports should agree with a meter at the JST. Expected tap: 2.10 V at 4.2, 1.75 V at 3.5, 1.65 V at 3.3. No `cal` line means the reflash wiped NVS; a reading out by roughly half means R1 has come adrift. Full procedure below.
 7.  **Converter before sticks**  
-    Diagnostics → I2C & converter. It should list 3C and 48 and read `src: ADS1115`. A missing 48 is SDA, SCL, the supply pair or the ADDR bridge, and says nothing about the sticks — fix it before reading anything further. Until the converter answers once, the firmware believes it is on the first controller and reads GPIO 34–39, which are soldered to nothing here, so do not connect to a car before this passes.
+    Diagnostics → I2C & converter. It should list 3C and 48 (and 68 with a GY-521) and read `src: ADS1115`. A missing 48 is SDA, SCL, the supply pair or the ADDR bridge, and says nothing about the sticks — fix it before reading anything further. Until the converter answers once, the firmware believes it is on the first controller and reads GPIO 34–39, which are soldered to nothing here, so do not connect to a car before this passes.
 8.  **Stick supply and sweep**  
     3.3 V at both JP1 VCC pins. Then sweep each axis on that same screen and watch the ends: full travel should run close to 0 V and close to the supply, with no flat spot at either end. Those are the endpoints the calibration is built on, so run Calibrate sticks next.
 9.  **Every switch at once**  
     Diagnostics → Buttons & switches shows all ten digital inputs as labels that invert when pressed. Work along them: both toggles through all three positions, both stick clicks, both index switches, MENU and OK. A label stuck on at rest has its COM on the NC terminal instead of NO. Hold MENU to leave, since MENU is one of the ten under test.
 10. **Piezo**  
     Diagnostics → Buzzer test plays the info, warn and urgent tones in turn.
-11. **Link and failsafe**  
+11. **Tilt sensor, if fitted**  
+    Diagnostics → Tilt sensor: the title shows the chip ID (`Tilt sensor 0x68`). Narrow tub, or any GY-521 not mounted the A19 way: press OK and run the orientation set-up. Then roll should read positive turning clockwise. "Not answering" with 0x68 in the I2C list is a poor contact at boot: power-cycle and reflow its joints.
+12. **Link and failsafe**  
     Pair to the car and drive it, then switch the controller off and confirm the car goes to neutral within about 250 ms.
 
 ### Calibrating the battery reading
 
-You are correcting two unrelated errors with one number. The divider's real ratio is not 2.000: with 1 % resistors it lands somewhere between about 1.98 and 2.02, and with 5 % parts anywhere from 1.90 to 2.11. On top of that the ESP32's own ADC carries a gain and offset error of a few percent that varies chip to chip. A single measured factor absorbs both.
+One measured line corrects both the divider's real ratio (1 % resistors land between about 1.98 and 2.02) and the ESP32 converter's own gain and offset error. It is made once, before installation (build order step 1), with `Controller_Bench`, the only sketch that writes `vslope` and `voff`:
 
-**Saturation is not the problem here.** At 11 dB attenuation the usable window runs to about 2450 mV and the tap only reaches 2.10 V on a full pack, so the reading sits inside the linear part of the range with headroom to spare. What the calibration removes is gain and offset error, not compression.
+1.  Drive the top of R1 (its flying lead), never the GPIO 32 pin, from a supply or the pack. **Never above 4.2 V.**
+2.  Run the Bench's **b** sweep: enter the metered voltage at several points between about 3.3 and 4.2 V. It prints the per-point error so a bad reading stands out.
+3.  **f** fits and saves. **p** prints the result — write it down, so a wiped NVS is obvious later.
+4.  Reflash `ESPNOW_Gamepad_Controller` with "Erase All Flash" off and the same partition scheme.
 
-1.  Bring the pack near full, about 4.1 to 4.2 V. If you use a bench supply instead, never set it above 4.2 — the tap is half the input, and anything over 7.2 V on the input puts the pin past the ESP32's 3.6 V absolute maximum.
-2.  Meter across the JST and write down the pack voltage. Call it V<sub>hi</sub>.
-3.  In firmware, average 32 reads of `analogReadMilliVolts(32)`. Call it A<sub>hi</sub>.
-4.  Run the pack down to about 3.4 V, or drop the supply, and repeat for V<sub>lo</sub> and A<sub>lo</sub>.
-5.  Work out k = V<sub>hi</sub> ÷ (A<sub>hi</sub>/1000), then the same at the low point. If the two agree within about 1 %, average them and use pack = k × mV/1000.
-6.  If they disagree by more, fit a line instead: slope = (V<sub>hi</sub> − V<sub>lo</sub>) ÷ (A<sub>hi</sub> − A<sub>lo</sub>), offset = V<sub>hi</sub> − slope × A<sub>hi</sub>.
-7.  Store it with `Controller_Bench`, the only sketch that writes `vslope` and `voff`. Its **b** sweep fits over every point you enter rather than just two, prints the per-point error so a bad reading stands out, and saves on `f`. The gamepad firmware reads those keys and applies them but deliberately cannot write them, because two buttons and a stick make a poor keyboard for typing meter readings. Run **p** afterwards and write the two numbers down, so a wiped NVS is obvious later.  
-      
-    Expect a slope near 0.002: controller \#1 measured `pack = 0.001985 × mV + 0.0345`. **A slope near 0.001 means the supply was driving the tap instead of R1's far end** — that bypasses half the divider and still produces a clean-looking fit, which is why it is worth checking the number rather than just the error column.
+Expect a slope near 0.002: controller #1 measured `pack = 0.001985 × mV + 0.0345`. **A slope near 0.001 means the supply drove the tap instead of R1** — it still fits cleanly, so check the number. The firmware warns below 3.5 V (`VBAT_LOW_V`).
 
-**In firmware.** Use `analogReadMilliVolts()` rather than raw `analogRead()` scaled by 4095/3.3: it applies the factory calibration burned into the chip's eFuses and starts far closer to correct. Set the pin to the 11 dB range first (`ADC_11db` in the Arduino core; newer cores spell the same thing `ADC_ATTEN_DB_12`). Average 32 to 64 samples, because a single read carries several counts of noise. Allow about 25 ms after power-up before the first reading means anything: the divider's 50 kΩ source impedance against the 0.1 µF at the pin is a 5 ms time constant.
+## Wire cut list — original tub (A19)
 
-**Why GPIO 32 and not just any pin.** It is on ADC1, as are all four stick channels. ADC2 is unusable whenever the radio is on, so an ESP-NOW transmission would corrupt readings taken there. Nothing in this build reads ADC2.
+Narrow tub: the strip and the ADS1115 sit elsewhere, so measure in the tub.
 
-**In service.** The pack sags on every transmit burst, so filter the reading over roughly a second and drive the warning from the filtered value, or you will get false low battery alerts in time with the radio. Warn at 3.5 V and cut at 3.3 V, with about 0.05 V of hysteresis so it does not chatter at the boundary.
-
-**If you also meter the tap itself** to check the divider separately from the ADC, remember the meter loads it: 10 MΩ across the bottom 100 kΩ leg pulls the ratio from 2.000 to about 2.010, so the tap reads roughly 0.5 % low while you are probing it. Do not fold that into the stored factor. Derive the factor from the pack voltage and the ADC reading, which never involves the meter at the tap at all.
-
-One standing rule once it works: switch the controller off before plugging into the MiniKit's own USB to program it, so the MiniKit's regulator and the 6092 are not both driving the 3.3 V rail.
-
-## Wire cut list
 
 **Run** is the routed path from solder point to destination, including the climb onto the board. **Cut** adds slack for stripping, a service loop and dressing, rounded up to 5 mm. Both in millimetres; 40 wires, about 4.05 m in total. The six runs that cross to the right-hand side are the long ones; measure them in the tub before cutting rather than trusting the estimate. Use 30 AWG stranded throughout except the MiniKit power pair, which is 26 AWG.
 
