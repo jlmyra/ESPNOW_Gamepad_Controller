@@ -3,7 +3,8 @@
 ## Project Overview
 
 ESP32 transmitters using ESP-NOW. Two generations live here: the original
-MultiWii drone transmitters, and the gamepad controller that drives the RC cars.
+MultiWii drone transmitters, and the gamepad controller that drives the RC cars and is meant
+to fly the MiniKit drone (see *Flying the drone*).
 
 - **Board:** ESP32 MH-ET LIVE MiniKit (or any ESP32 with ADC1 pins)
 - **Framework:** Arduino (ESP32 Core 3.0.7+)
@@ -18,12 +19,11 @@ Each lives in its own repository; only the gamepad is in this one.
 |---------|-----------|----------|
 | Standard | `NEW_FPV_Transmitter_Code_ESP32_ESPNOW` | Spring-return joysticks, drone |
 | No-Spring | `Transmitter_ESP32_No_Spring_Joy` | No-spring throttle (linear mapping, EMA smoothing) |
-| **Gamepad** | **`ESPNOW_Gamepad_Controller` — this repo** | 3D-printed gamepad, drives the RC cars |
+| **Gamepad** | **`ESPNOW_Gamepad_Controller` — this repo** | 3D-printed gamepad, drives the RC cars; drone receiver written, not yet flown |
 | Bench tool | `Controller_Bench/`, inside this repo | Divider calibration for the gamepad. Stick calibration and hardware checkout now live in the firmware's own menu |
 
-The gamepad sends the same 7-byte packet as the drone transmitters, so a drone
-profile could be added later without touching the drone. It currently supports
-cars only.
+The gamepad sends the same 7-byte packet to cars and drone. There is no drone
+profile in this firmware and none is needed: the drone does the translating.
 
 ## Repository layout
 
@@ -124,7 +124,8 @@ They are gitignored like the rest, so they live on disk only. Do not delete
 them when pruning STLs, and do not expect to regenerate them.
 
 Firmware and hardware share one repository on purpose: the pin map in
-`Controller_Config.h` and the hole positions in `cad/make_a16.py` have to agree,
+`Controller_Config.h` and the hole positions in the tub scripts
+(`cad/original_tub/make_a16.py`, `cad/narrow_tub/make_a20.py`) have to agree,
 and splitting them is how they drift apart.
 
 **The car is a separate repository, `RC_Car_Brushless_Motor`, and its live
@@ -136,7 +137,41 @@ version. The car sources live in its `RC_Vehicle_Brushless_Motor/` subfolder.
 The drone transmitters target the MultiWii ESP32 drone:
 `../NEW_FPV_DRONE_Code-MultiWII_ESP32/MultiWii_Drone_FLT_CNTL_ESP32-ESPNOW/`
 
+**Do not fly that firmware with this controller.** Its `ESP_NOW_RX.cpp` maps the
+throttle inverted, goes to full throttle with both AUX channels high when the
+signal drops, and accepts any ESP-NOW packet, a car's beacon included. The
+MiniKit drone below replaces it.
+
 All codebases must use matching data structures with `__attribute__((packed))`.
+
+## Flying the drone (Dec 2026)
+
+The drone is Espressif's ESP-Drone with a receiver written for this controller
+(`gamepad_logic.c`, `gamepad_link.c`), on a MiniKit with four 6x15 mm brushed
+motors. It is an ESP-IDF 5.5 project, not an Arduino sketch. It has no GitHub
+repository yet; the source is `MiniKit_Drone.zip`, delivered 23 Dec 2026.
+
+**Status: compiles, and its arming and signal-loss logic passes tests on a
+computer. Not yet run on a board.** The motor drivers are being built first.
+
+It announces itself with the same beacon as the cars, so it shows as "Drone" on
+the Connect screen, and it needed no change here. **It depends on these
+controller behaviours; do not change one without changing the drone too:**
+
+- **Arming is Toggle B: down, then up within 2 s,** left stick centred.
+  B up is `AUX2`, B down is `SW_B_DOWN`. Anything but up stops the motors.
+- **Every screen but the main one sends neutral with no switches set.** The drone
+  reads that as B off, so opening the menu in flight stops the motors, and
+  leaving it cannot re-arm them.
+- **The left stick is throttle and must spring back to centre.** Centre (128) and
+  below is motors off; the upper half is 0 to full.
+- **Packets every 20 ms.** After 250 ms without one the drone levels, ramps the
+  throttle to zero over 1 s and disarms.
+- **Pitch up, roll right and yaw right are the high end of each axis (255).**
+
+The drone sets `ACK_IS_CAR` in its telemetry on purpose: the controller only
+beeps for a low battery when that flag is set. Tilt steering would drive roll;
+leave it alone until the drone flies well on the sticks.
 
 ## Data Structure Sync Locations
 
@@ -148,11 +183,12 @@ When modifying `struct_message` or `struct_ack`, update ALL of these:
 | Standard TX | `NEW_FPV_Transmitter_Code_ESP32_ESPNOW.ino` | 76-95 |
 | No-Spring TX | `Transmitter_ESP32_No_Spring_Joy.ino` | 57-75 |
 | Gamepad + cars | `ESPNOW_Packets.h` | whole file, byte-identical both repos |
+| MiniKit drone | `components/core/crazyflie/hal/interface/ESPNOW_Packets.h` | whole file, byte-identical copy |
 
 **Structures:**
 - `struct_message` (7 bytes): throttle, yaw, pitch, roll, AUX1, AUX2, switches
 - `struct_ack` (11 bytes): vbat, rssi, heading, pitch, roll, alt, flags
-- `struct_beacon` (15 bytes): cars only — magic, flags, vbat, 12-char name
+- `struct_beacon` (15 bytes): cars and the MiniKit drone — magic, flags, vbat, 12-char name
 
 Sizes are frozen by `static_assert`. The three lengths must stay different:
 receivers tell the packet types apart by length.
