@@ -37,7 +37,7 @@ A13: A12 + the November build-review changes.
   - Stick holes in the plate 0.75 mm toward the far wall (measured eccentricity
     was 0.50 and 1.00 mm, both the same way) and down from 29.5 to 23.5 at the
     top face, coned out to 26.5 at the underside to clear the dome skirt.  The
-    domes must now go on AFTER the plate.
+    domes must go on BEFORE the plate.
   - Back wall lettering: the three-line instruction dropped, the rest larger,
     bolder and deeper so it can be paint-filled.
   - MENU and OK engraved on the main plate, which prints face-down and so holds
@@ -121,9 +121,9 @@ STICK_HOLE_DY = -0.05      # L2: plate hole this far toward the far wall.  Was 0
 # coned out to 26.5 at the underside: 1.2-1.5 mm of radial clearance the whole
 # way through.  The skirt is a spherical segment centred on the gimbal pivot, so
 # it does not move in its own silhouette as the stick tilts and costs no travel.
-# ASSEMBLY: 23.5 will not pass a 26 mm dome.  Boards down, then the plate over
-# the bare shafts, then press the domes on.  Pull the domes before lifting the
-# plate for service.
+# ASSEMBLY: a 26 mm dome cannot be fitted through a 23.5 hole from above.
+# Boards down, domes pressed onto the shafts, then the plate lowered over them.
+# The coned holes let the plate lift off again with the domes in place.
 
 # raised screen section
 TOWER = (23.0, 0.0, 94.0, 56.0, 10.0)

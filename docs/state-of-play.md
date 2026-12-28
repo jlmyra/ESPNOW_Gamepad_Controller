@@ -37,7 +37,7 @@ The controller works. It links to the car, drives it, and the failsafe stops the
 | A16 | bezel notch 52.7 to 53.7 | it was sized for the old 29.5 hole; cannot go entirely, the dome is through the lip by y 54.5 |
 | A16 | ADS1115 posts in the right wing | see the joystick section |
 
-**Assembly orders that changed and are easy to forget.** The stick domes now go on AFTER the plate, because 23.5 will not pass a 26 mm dome; pull all four before lifting the plate for service. The slide switch bracket goes against the inside of a flat wall, held by two M2 screws from outside into nuts behind.
+**Assembly orders that changed and are easy to forget.** The stick domes go on BEFORE the plate, because a 26 mm dome cannot be fitted through a 23.5 hole from above; the coned holes let the plate lower over them and lift off again. The slide switch bracket goes against the inside of a flat wall, held by two M2 screws from outside into nuts behind.
 
 ## Joystick range — solved, not yet built
 
@@ -116,7 +116,7 @@ Also settled: wings only. All the way round would foul the piezo cradle in the l
 | Slide switch wiring | meter which end terminal closes to common at the OFF (left) end | fitting the switch |
 | Firmware doc, failsafe section | one edit | nothing |
 | CLAUDE\_car.md | strike "handleWinch() is not called" | nothing |
-| Wiring chart | fix the "last few percent" ADC line; add domes-last to the build order | nothing |
+| Wiring chart | fix the "last few percent" ADC line; add domes-before-the-plate to the build order | nothing |
 
 **The three documentation items have been open for several days.** They are small and they are all cases where a document now says something untrue, which is worse than saying nothing. The wiring chart in particular is the one you build from.
 

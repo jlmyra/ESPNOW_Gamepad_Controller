@@ -173,8 +173,8 @@ Each step puts in parts that would be unreachable, or would trap a wire, if left
     Narrow tub: on edge against the right wall, see *Narrow tub*, and before the right stick board. Original tub: two M2 screws into the posts at x 112.07 and 134.93, hole line at plan y 52. Solder its wires before mounting: the board cantilevers off one edge and the third pad only steadies it. Bridge ADDR to its own GND pad for address 0x48. Its supply pair runs back to the single strip in the left wing, as does everything else on this side of the tub.
 11. **Stick boards, buttons and pod**  
     Pod wires up through the floor holes first, then the buttons, then the breakouts last so their harnesses lie in the space underneath. The breakouts are symmetric left to right, so either board fits either side; the JP1 mark engraved on the floor shows which end the connector goes.
-12. **Domes go on AFTER the plate**  
-    From A13 the stick holes are 23.5 mm and the domes are 26. The plate will not pass a fitted dome. Boards down, plate on over the bare shafts, then press the four domes on. Pull them again before lifting the plate for service.
+12. **Domes go on BEFORE the plate**  
+    The domes are 26 mm wide and the stick holes 23.5 mm, so a dome cannot be fitted through the plate from above. Press both domes onto the stick shafts first, then lower the plate over them. The holes are coned underneath to clear the domes, so the plate lifts off for service with the domes in place.
 13. **Screen on the bezel**  
     Four wires long enough to lift the bezel clear and set it aside with the screen still attached. Stranded, not solid — these flex every time you open it.  
       
