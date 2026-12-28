@@ -22,12 +22,14 @@ The repository root **is** the Arduino sketch folder — open this folder in the
 | `cad/narrow_tub/` | The narrow tub: `make_a24.py` (A24 tub, breadboard shelf, buzzer clip, L3 main plate and screen bezel), `make_jig24.py` (J10 assembly platform) |
 | `cad/` | Parts shared by both tubs: `make_grip_g2.py` (G2 grips), `make_pod7.py` (trigger pod, now TPOD15), `make_stand.py` (ST1 desk stand for four controllers), `make_mk_drill.py` (MK1 template for drilling a MiniKit that came without antenna-end holes) |
 | `docs/` | `wiring-chart.md` and `.html` with `diagrams/*.svg`, plus the project notes |
-| `geometry/` | Generated STLs and the Prusa `.3mf` / `.bgcode` files, in `original_tub/`, `narrow_tub/` and `trigger_pod/`. Not in git |
+| `print/` | Ready-to-print PrusaSlicer projects (`.3mf`) for the narrow controller; see `print/README.md` |
+| `geometry/` | Generated STLs, sliced `.bgcode`, and the `.3mf` files for the original tub. Not in git |
 
 `geometry/` is gitignored because STLs are output — rerun the script in `cad/` to
-rebuild any part. **The `.3mf` and `.bgcode` files are the exception: they hold plate
-layout, orientation, supports and the sliced result, none of which is in a CadQuery
-script, so they cannot be regenerated.** Don't delete them when clearing out STLs.
+rebuild any part. **The `.3mf` project files are different: they hold plate layout,
+orientation, supports and slicer settings, none of which is in a CadQuery script, so
+they cannot be regenerated.** The narrow controller's are in `print/`, in git. The
+original tub's are only in `geometry/`, so don't delete them when clearing out STLs.
 
 Libraries (Arduino Library Manager): **U8g2** and **Adafruit ADS1X15**, which pulls in
 Adafruit BusIO. Board: ESP32 Dev Module, core 3.0.7 or newer. **Upload at 115200** —

@@ -42,6 +42,7 @@ ESPNOW_Gamepad_Controller/
 │   ├── original_tub/               make_a16.py (A19 tub, L2 lids), make_jig.py (J5)
 │   └── narrow_tub/                 make_a24.py (A24 tub, shelf, L3 lids), make_jig24.py (J10)
 ├── docs/                           notes, wiring chart, diagrams/*.svg
+├── print/                          .3mf projects for the narrow controller, in git
 ├── geometry/                       original_tub/, narrow_tub/, trigger_pod/ — gitignored
 └── archive/                        superseded scripts and parts — gitignored
 ```
@@ -143,11 +144,14 @@ four controllers as designed. Print at low infill (5-8 % gyroid). `HOLLOW = True
 builds ST2, a 4 mm-walled hollow spine; it saved only ~10 % filament and printed
 slower, so ST1 stays the default.
 
-**The `.3mf` and `.bgcode` files in `geometry/` are the exception, and they are
-not reproducible.** They carry plate layout, orientation, supports and the
-sliced result for the Core One — none of which exists in a CadQuery script.
-They are gitignored like the rest, so they live on disk only. Do not delete
-them when pruning STLs, and do not expect to regenerate them.
+**The `.3mf` project files are the exception, and they are not reproducible.**
+They carry plate layout, orientation, supports and slicer settings for the Core
+One — none of which exists in a CadQuery script. Since 28 Dec 2026 the narrow
+controller's are in git, in `print/` (see its README). After changing a part, save
+its project there again. The original tub's `.3mf` files are still only in the
+gitignored `geometry/`: do not delete them when pruning STLs. `.bgcode` stays out
+of git and goes on a GitHub release. The saved A24 tub project has 2 perimeters;
+the tub needs 4 or more.
 
 Firmware and hardware share one repository on purpose: the pin map in
 `Controller_Config.h` and the hole positions in the tub scripts

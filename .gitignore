@@ -3,6 +3,12 @@ geometry/
 out/
 *.stl
 *.step
+__pycache__/
+
+# Made by following the STL steps in the build guide
+cad/env/
+cad/out_*/
+cad/_g2_loft_tmp.stl
 
 # Superseded work kept on disk only
 archive/
