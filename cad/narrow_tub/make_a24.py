@@ -1,4 +1,38 @@
-"""A20: the narrow tub (110 across the shoulders, 127 at the handle edge).
+"""A24: A23 with the right joint post braced.
+
+A24 (27 Dec 2026): the free-standing 7 mm post at (113.5, 53) sheared off the
+floor on the A23 print.  It now has a flared foot, a web into the right wall, a
+tie to the stick post beside it and two gussets.  The right corner post gets a
+wider bond to the handle wall.  A24_post_repair is the same post as a separate
+part, for an A20-A23 tub: glue it down and run an M3 up through the floor.
+
+A23: A22 with a shelf for uncut-width perfboard and a buzzer that drops in.
+
+A23 (25 Dec 2026), from fitting parts on the J7 jig:
+  - the buzzer could not be tilted under A21's fixed lip past the 7 mm post.
+    The lip is gone; it drops in and A23_buzzer_clip, a ring, holds its rim.
+  - the shelf took a 12.8 strip.  It now takes any 23 mm length of 20 mm
+    wide perfboard.  A24 shelf: front edge under a lip, two M2 screws through
+    the far row of holes, 16.0 from the front edge and 7 holes apart.
+
+A22: A21 with the shelf hooks rebuilt.
+
+A22 (25 Dec 2026): both A21 hooks delaminated on the J7 jig.  Each stood on two
+1.6 x 2.0 legs, in tension across the layers.  They are now two windows in one
+29 mm bar that rises from the floor as a thickened battery wall and runs into
+the left lid post.  A21_shelf and A21_buzzer_clip still fit.  The repair strip
+A22_hook_repair glues over the stubs on an A21 tub or J7 jig, and prints lying
+on its back so its layers run the strong way.
+
+A21: A20 with the +/- breadboard moved off the buzzer.
+
+A21 (24 Dec 2026): on the first A20 build the +/- board, held only by the
+buzzer's pins, worked loose and sat under the right joystick dome.  It now rides
+on a removable shelf over the battery (one M2x6 screw, two hooks at the back),
+and the buzzer has a fixed lip and a screwed clip of its own.  New printed parts:
+A21_shelf and A21_buzzer_clip.  Lids (L3) and grips are unchanged.
+
+A20: the narrow tub (110 across the shoulders, 127 at the handle edge).
   - Outline from the FIT1 hand-fit shell: wings no longer carry the grip
     footprints; tabs re-rooted to the new edge (the 30 deg no-skirt newtub
     grips fit these tabs).
@@ -108,7 +142,9 @@ J = S + 21.0               # grip joint line
 # grips are unchanged and keep that name.  Engraving and export name both read
 # this, so bumping it here is the whole job - which is why the floor said A16
 # on the A17 and A18 prints, where it was a hardcoded string.
-TUB_REV = "A20"
+TUB_REV = "A24"
+SHELF_REV = "A24"           # shelf only; the tub did not change with it
+CLIP_REV = "A23"
 # Plate and bezel revision.  L2 = stick holes centred on the sticks and the
 # bezel lip notched round the domes (the A16 names before that).
 LID_REV = "L3"
@@ -485,6 +521,23 @@ for sx, sy in STICKS:
 for px, py in JOINT_SCREWS:                     # A20: post up to the bezel tongue's underside
     tub = tub.union(feat(cyl(px, py, 7.0, W - 0.5, T - PL)))
     tub = tub.cut(cyl(px, py, 2.6, T - PL - 10, T))
+# ---- A24: brace the free-standing right joint post ----
+_jx, _jy = JOINT_SCREWS[1]
+def _xz(pts, y0, y1):          # profile in x/z, extruded over plan y0..y1
+    return cq.Workplane("XZ").polyline(pts).close().extrude(y1 - y0).translate((0, -y0, 0))
+def _yz(pts, x0, x1):          # profile in plan y / z, extruded over x0..x1
+    return cq.Workplane("YZ").polyline([(-y, z) for y, z in pts]).close().extrude(x1 - x0).translate((x0, 0, 0))
+def post_brace(z0):
+    b = cq.Workplane("XY").add(cq.Solid.makeCone(6.0, 3.5, 3.6, cq.Vector(_jx, -_jy, W), cq.Vector(0, 0, 1)))   # flared foot
+    b = b.union(cyl(_jx, _jy, 12.0, z0, W + 0.02))
+    b = b.union(_xz([(_jx, z0), (124.0, z0), (124.0, 9.0), (_jx + 3.0, 15.5), (_jx, 15.5)], 51.6, 54.4))        # web to the wall; wires go over it
+    b = b.union(_yz([(_jy, z0), (45.8, z0), (45.8, 4.5), (_jy - 3.0, 14.0), (_jy, 14.0)], _jx - 1.4, _jx + 1.4))
+    b = b.union(_yz([(_jy, z0), (59.4, z0), (59.4, 2.6), (_jy + 3.0, 9.0), (_jy, 9.0)], _jx - 1.4, _jx + 1.4))  # stays under the ADS screwdriver
+    return b.union(bx(105.0, _jx, 52.4, 55.4, z0, 5.6))                                                         # tie to the stick post
+tub = tub.union(feat(post_brace(W - 0.5)))
+tub = tub.cut(cyl(105.0, 54.6, 2.6, W - 0.4, B))                                   # stick post pilot stays open
+tub = tub.cut(cyl(_jx, _jy, 2.6, T - PL - 10, T))
+tub = tub.union(feat(bx(118.6, 123.08, 82.9, 85.5, W - 0.5, T - PL - LID_BOSS_H)))  # right corner post to the handle wall
 for px, py in PLATE_SCREWS:
     tub = tub.union(feat(cyl(px, py, 7.0, W - 0.5, T - PL - LID_BOSS_H)))
     tub = tub.cut(cyl(px, py, 2.6, T - PL - LID_BOSS_H - 10, T))
@@ -628,6 +681,84 @@ for _r, _n in ((0.0, 1), (2.6, 6)):           # grille under the port
     for _k in range(_n):
         _t = 2 * math.pi * _k / _n
         tub = tub.cut(cyl(PZ_FX + _r * math.cos(_t), PZ_FY + _r * math.sin(_t), 1.2, -1, W + 1))
+# ---- A21: the buzzer is held down, not just located ----
+# Measured 12.4 dia x 7.0 high.  It drops in from above and a
+# ring clip on one post presses on its rim.  The opening is an oval, long way
+# across the arm, for the two pins.  The post is 0.2 short of the buzzer so the
+# screw pulls the ring tight.
+PZ_TOP = W + 7.0
+CLIP_SCREW = (112.0, 82.4)
+_post = cyl(*CLIP_SCREW, 5.0, W - 0.5, PZ_TOP - 0.2)
+tub = tub.union(feat(_post.cut(cyl(PZ_FX, PZ_FY, PZ_D + 0.2, W, PZ_TOP + 1))))
+tub = tub.cut(cyl(*CLIP_SCREW, 1.7, W + 1.0, PZ_TOP + 1))
+_ca = math.degrees(math.atan2(-(CLIP_SCREW[1] - PZ_FY), CLIP_SCREW[0] - PZ_FX))   # arm direction, CAD axes
+_cl = math.hypot(CLIP_SCREW[0] - PZ_FX, CLIP_SCREW[1] - PZ_FY)
+clip = cq.Workplane("XY").circle(5.95).extrude(1.8)          # inside the buzzer rim: the ADS1115 is close
+clip = clip.union(cq.Workplane("XY").box(_cl, 5.0, 1.8, centered=(False, True, False)))
+clip = clip.union(cq.Workplane("XY").center(_cl, 0).circle(2.5).extrude(1.8))
+clip = clip.cut(cq.Workplane("XY").ellipse(3.8, 4.8).extrude(5)).cut(cq.Workplane("XY").center(_cl, 0).circle(1.15).extrude(5))
+clip = clip.rotate((0, 0, 0), (0, 0, 1), _ca).translate((PZ_FX, -PZ_FY, 0))
+
+# ---- A21: removable shelf over the battery for the +/- breadboard ----
+# Front: one M2x6 into a post between the left toggle and the charger.  Back: two
+# tongues under hooks on the bay wall.  Undo the screw, slide 2 mm toward the
+# toggle, lift.  Nothing overhangs the battery except the shelf itself.
+SH_Z0, SH_T, SH_GAP = 12.7, 1.2, 1.2           # underside, floor, room under the board for solder
+SH_SCREW = (48.8, 8.6)
+SH_HOOKS = [(28.0, 34.4), (44.6, 51.0)]        # still sets the shelf's tongues
+HK_X0, HK_X1 = 25.0, 54.0                      # the hook bar, end to end
+HK_BACK = 48.8                                 # 0.3 short of the stick board edge (49.1)
+HK_TOP, HK_MID = 16.4, 15.0                    # over the windows / between them, where the wires cross
+SH_BOARD = (27.4, 50.2, 19.4, 39.4)            # 20.0 wide, about 22.8 long, 1.6 thick
+# Measured by hand as 17.5 apart; seven 2.54 pitches is 17.78.  17.7 suits both
+# with the holes opened to 2.2.  M2x4 ONLY: longer reaches the battery.
+SH_CLAMP = [(38.8 - 17.7 / 2, 19.4 + 16.0), (38.8 + 17.7 / 2, 19.4 + 16.0)]
+tub = tub.union(feat(cyl(*SH_SCREW, 5.0, W - 0.5, SH_Z0)))
+tub = tub.cut(cyl(*SH_SCREW, 1.7, SH_Z0 - 7, SH_Z0 + 1))
+_byb = BAT[1] + BAT[3]                          # 47.0, back face of the bay
+_win = [(_h0 + 1.6, _h1 - 1.6) for _h0, _h1 in SH_HOOKS]
+_wx0, _wx1 = _win[0][1] + 3.2, _win[1][0] - 3.2     # wire gap between the two hooks
+def hook_bar(z0):
+    b = bx(HK_X0, HK_X1, _byb, HK_BACK, z0, HK_TOP)
+    b = b.cut(bx(_wx0, _wx1, _byb - 1, HK_BACK + 1, HK_MID, HK_TOP + 1))
+    for w0, w1 in _win:
+        b = b.cut(bx(w0, w1, _byb - 1, HK_BACK + 1, SH_Z0, SH_Z0 + 1.4))
+    return b
+tub = tub.union(feat(hook_bar(W - 0.1)))
+tub = tub.union(feat(bx(HK_X0, _win[0][0], HK_BACK - 0.1, 52.0, W - 0.1, HK_TOP)))   # tie into the left lid post
+tub = tub.cut(cyl(*JOINT_SCREWS[0], 2.6, T - PL - 10, T))                            # keep that post's pilot open
+# Repair strip: the bar from the wall top up, with a skirt down the outside of
+# the wall to glue.  Relieved over the old hooks' feet (z 11.4-12.7).
+_foot = [(_h0 - 0.3, _h1 + 0.3) for _h0, _h1 in SH_HOOKS]
+repair = hook_bar(W + BAT[4]).union(bx(HK_X0 + 0.6, HK_X1, _byb + 1.25, HK_BACK + 0.2, 5.0, W + BAT[4] + 1.0))
+repair = repair.union(bx(HK_X0 + 0.6, HK_X1, HK_BACK - 0.1, HK_BACK + 0.2, 5.0, HK_MID))
+for _a, _b in ((HK_X0, _wx0), (_wx1, HK_X1)):                                    # one flat back to print on
+    repair = repair.union(bx(_a, _b, HK_BACK - 0.1, HK_BACK + 0.2, HK_MID - 0.1, HK_TOP))
+repair = repair.cut(bx(HK_X0 - 1, HK_X0 + 0.6, 40, 60, 0, 30))
+for _a, _b in _foot:
+    repair = repair.cut(bx(_a, _b, _byb - 1, 60, 11.3, SH_Z0 + 0.02))
+for w0, w1 in _win:
+    repair = repair.cut(bx(w0, w1, _byb - 1, 60, SH_Z0, SH_Z0 + 1.4))
+_f1, _seat = SH_Z0 + SH_T, SH_Z0 + SH_T + SH_GAP
+_b0, _b1, _by0, _by1 = SH_BOARD
+shelf = (cq.Workplane("XY").polyline([(x, -y) for x, y in
+         [(26.4, 18.2), (46.2, 18.2), (46.2, 6.2), (51.4, 6.2), (51.4, 46.6), (26.4, 46.6)]])
+         .close().extrude(SH_T).translate((0, 0, SH_Z0)))
+for _h0, _h1 in SH_HOOKS:
+    shelf = shelf.union(bx(_h0 + 1.9, _h1 - 1.9, 46.0, 48.9, SH_Z0, _f1))
+shelf = shelf.union(bx(_b0 - 0.8, _b1 + 0.8, _by0 - 1.2, _by0 + 1.5, SH_Z0, _seat))           # rail under the front edge
+shelf = shelf.union(bx(_b0 - 0.8, _b1 + 0.8, _by0 - 1.2, _by0, SH_Z0, _seat + 3.0))           # front wall and its lip
+shelf = shelf.union(bx(_b0 + 2.0, _b1 - 2.0, _by0 - 0.5, _by0 + 1.4, _seat + 1.9, _seat + 3.0))
+shelf = shelf.union(bx(_b0 - 0.8, _b1 + 0.8, _by1 - 1.4, _by1 + 0.6, SH_Z0, _seat))           # rail under the back edge
+for _c in SH_CLAMP:
+    shelf = shelf.union(cyl(*_c, 4.6, SH_Z0, _seat)).cut(cyl(*_c, 1.6, SH_Z0 - 1, _seat + 3))
+shelf = shelf.cut(cyl(*SH_SCREW, 2.3, SH_Z0 - 1, _f1 + 1))
+
+_rp = post_brace(W).union(cyl(_jx, _jy, 7.0, W, T - PL - 0.15)).cut(bx(-50, 300, -50, 200, -5, W))
+_rp = _rp.cut(cyl(105.0, 54.6, 6.4, 0, 20)).cut(bx(100.0, 108.5, 40, 70, 0, 20))
+_rp = _rp.intersect(plan_inset(W + 0.2))
+post_repair = _rp.cut(cyl(_jx, _jy, 2.6, 0, T))                                     # pilot right through: M3 from both ends
+
 for (wx, wy) in POD_WIRE:
     tub = tub.cut(cyl(wx, wy, 5.0, -1, W + 1))
     tub = tub.cut(cq.Workplane("XY").add(cq.Solid.makeCone(2.5, 3.3, 0.8, cq.Vector(wx, -wy, W - 0.79), cq.Vector(0, 0, 1))))
@@ -930,7 +1061,8 @@ if __name__ == "__main__" and not os.environ.get("A6_NO_EXPORT"):
                 m.export(path); return
         print("WARNING: open STL", path)
     parts = {f"{TUB_REV}_tub": tub, f"{LID_REV}_main_plate": plate, f"{LID_REV}_screen_bezel": bezel,
-}
+             f"{SHELF_REV}_shelf": shelf.translate((0, 0, -SH_Z0)), f"{CLIP_REV}_buzzer_clip": clip, "A24_post_repair": post_repair.translate((0, 0, -W)),
+             "A22_hook_repair": repair.rotate((0, 0, 0), (1, 0, 0), 90).translate((0, 0, HK_BACK + 0.2))}
     # slide_ret removed: rocker switch is self-retaining (no separate retainer part)
     for name, p in parts.items():
         v = p.val()

@@ -1,5 +1,13 @@
 #!/usr/bin/env python3
-"""J6 - wiring and assembly platform for the A20 controller (narrow tub).
+"""J10 - wiring and assembly platform for the A24 controller (narrow tub).
+
+J10: as J9 with A24's braced right joint post, so wires take the same path.
+J9: as J8 without the fixed buzzer lip.
+J8: as J7 with the A22 hook bar (the J7 hooks delaminated).
+J7: as J6, built from the tub script.  The shelf post and hooks, the buzzer's lip and
+its clip post come through from the tub.  The shelf and clip screws keep their
+pilot holes instead of becoming pins: the shelf has to slide under its hooks,
+and the real shelf and buzzer clip are used on the jig.
 
 J6: as J5, built from make_a20.  The GY-521 pins move to its floor pedestals
 in the left wing (full height now - nothing rides on it).  The ADS1115 has no
@@ -34,7 +42,7 @@ os.makedirs(OUT, exist_ok=True)
 import cadquery as cq
 # make_a16 takes its output directory from argv[1] as it is imported.
 sys.argv = [sys.argv[0], OUT]
-import make_a20 as a
+import make_a24 as a
 
 W, T, PL, B, CX = a.W, a.T, a.PL, a.B, a.CX
 cyl, bx = a.cyl, a.bx
@@ -214,7 +222,7 @@ jig = jig.cut(bx(CX - SLOT_L / 2, CX + SLOT_L / 2,            # stepped mouth
 solids = jig.solids().vals()
 total = sum(s.Volume() for s in solids) / 1000.0
 bbs = [s.BoundingBox() for s in solids]
-print(f"J2: solids {len(solids)}, total vol {total:.1f} cm3")
+print(f"J10: solids {len(solids)}, total vol {total:.1f} cm3")
 print(f"    x {min(b.xmin for b in bbs):.1f}..{max(b.xmax for b in bbs):.1f}  "
       f"y {min(b.ymin for b in bbs):.1f}..{max(b.ymax for b in bbs):.1f}  "
       f"z {min(b.zmin for b in bbs):.1f}..{max(b.zmax for b in bbs):.1f}")
@@ -248,5 +256,5 @@ def export_stl(shape, path):
 
 
 if __name__ == "__main__":
-    cq.exporters.export(jig, f"{OUT}/J6_assembly_platform.step")
-    print("exported, watertight", export_stl(jig, f"{OUT}/J6_assembly_platform.stl"))
+    cq.exporters.export(jig, f"{OUT}/J10_assembly_platform.step")
+    print("exported, watertight", export_stl(jig, f"{OUT}/J10_assembly_platform.stl"))

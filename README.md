@@ -1,12 +1,12 @@
 # ESP-NOW Gamepad Controller
 
-Handheld controller for the ESP32 RC cars, using ESP-NOW. It sends the same 7-byte
-packet as the MultiWii drone transmitters, so the drone can be added later as a
-second profile. This version drives **cars only**.
+Handheld controller for the ESP32 RC cars, using ESP-NOW. A small ESP-Drone
+quadcopter has a receiver written for the same 7-byte packet, but it has not flown
+yet and lives outside this repository.
 
 Firmware and the hardware it runs in live together here: the pin map in
 `Controller_Config.h` and the hole positions in the tub scripts (`cad/original_tub/make_a16.py`,
-`cad/narrow_tub/make_a20.py`) have to agree.
+`cad/narrow_tub/make_a24.py`) have to agree.
 
 ## Files
 
@@ -19,7 +19,7 @@ The repository root **is** the Arduino sketch folder — open this folder in the
 | `ESPNOW_Packets.h` | Packet format; identical copy in the car sketch |
 | `Controller_Bench/` | Separate sketch for the battery-divider calibration. Stick calibration and the hardware checks now live in the firmware's own Diagnostics menu |
 | `cad/original_tub/` | The original wide tub: `make_a16.py` (A19 tub, L2 main plate and screen bezel), `make_jig.py` (J5 assembly platform) |
-| `cad/narrow_tub/` | The narrow tub: `make_a20.py` (A20 tub, L3 main plate and screen bezel), `make_jig20.py` (J6 assembly platform) |
+| `cad/narrow_tub/` | The narrow tub: `make_a24.py` (A24 tub, breadboard shelf, buzzer clip, L3 main plate and screen bezel), `make_jig24.py` (J10 assembly platform) |
 | `cad/` | Parts shared by both tubs: `make_grip_g2.py` (G2 grips), `make_pod7.py` (trigger pod, now TPOD15), `make_stand.py` (ST1 desk stand for four controllers), `make_mk_drill.py` (MK1 template for drilling a MiniKit that came without antenna-end holes) |
 | `docs/` | `wiring-chart.md` and `.html` with `diagrams/*.svg`, plus the project notes |
 | `geometry/` | Generated STLs and the Prusa `.3mf` / `.bgcode` files, in `original_tub/`, `narrow_tub/` and `trigger_pod/`. Not in git |
@@ -41,23 +41,48 @@ and grips' tab screw.
 - **Original (A19, `cad/original_tub/`)** - 146 mm across the shoulders. The
   ADS1115 and GY-521 stack in the right shoulder. Lids: L2 main plate and screen
   bezel (stick holes recentred, dome clearance in the bezel lip).
-- **Narrow (A20, `cad/narrow_tub/`)** - 110 mm across the shoulders, 127 at the
-  handle edge, for smaller hands. The GY-521 sits flat on the floor of the left
-  wing, turned 90 degrees; the ADS1115 stands on edge against the right wall on
-  three pads with one M2x4 screw, its lower end held by the right corner lid
-  post (VDD end toward the handle). The piezo lies port-down over a floor grille
-  in the right wing with the +/- board on its pins. Lids: L3, with two extra
-  screws at the joint between the main plate and the screen bezel.
+- **Narrow (A24, `cad/narrow_tub/`)** - 110 mm across the shoulders, 127 at the
+  handle edge, for smaller hands. First built in this form 27 Dec 2026; everything fitted. The GY-521
+  sits flat on the floor of the left wing, turned 90 degrees; the ADS1115 stands
+  on edge against the right wall on three pads with one M2x4 screw, its lower
+  end held by the right corner lid post (VDD end toward the handle). Lids: L3,
+  with two extra screws at the joint between the main plate and the screen bezel.
+
+### Narrow tub: parts and assembly
+
+| Print | What it is | Screws |
+|---|---|---|
+| `A24_tub` | The tub. At least 4 walls, so the posts come out solid | |
+| `A24_shelf` | Removable shelf over the battery for the 3.3 V / ground breadboard | One M2x6 to the tub, two **M2x4** for the board |
+| `A23_buzzer_clip` | Ring that holds the piezo down, sound port over the floor grille | One M2x6 |
+| `L3_main_plate`, `L3_screen_bezel` | Lids | M3 |
+| G2 grips for the narrow tub | See below | M3 |
+| `J10_assembly_platform` | Bench jig for making the harness; not part of the controller | |
+
+- **Breadboard:** 20 mm wide perfboard cut about 23 mm long (8 holes by 6). The
+  front edge goes under the shelf's lip; open the end holes of the back row to
+  2.2 mm for the two screws. Three rows are 3.3 V, three are ground.
+- **Never use more than 4 mm of screw there: the battery is right underneath.**
+- **To lift the shelf out:** undo its one screw, slide it 2 mm toward the left
+  switch, then lift. Leave about 40 mm of slack in its wires.
+- **Order in the right wing:** ADS1115, buzzer and clip, then the right joystick.
+- Changing the battery also means undoing the charger's two screws.
+
+The same script writes two repair parts for older prints: `A24_post_repair` (the
+right joint post, for an A20-A23 tub) and `A22_hook_repair` (the shelf hooks, for
+an A21 tub or a J7 jig).
 
 Grips: 30 degree G2 grips with no fairing onto the tub, built for each tub:
 
     cd cad
     G2_FAIR_END=87 G2_FACE_DEPTH=none python3 make_grip_g2.py out 30          # original tub
-    python3 narrow_tub/make_a20.py out_a20                                   # writes consts_A20.json
-    G2_CONSTS=out_a20/consts_A20.json python3 make_grip_g2.py out 30         # narrow tub
+    python3 narrow_tub/make_a24.py out_a24                                   # writes consts_A24.json
+    G2_CONSTS=out_a24/consts_A24.json python3 make_grip_g2.py out 30         # narrow tub
 
-Superseded parts (A16-A18 tubs, A16 lids, 40 degree grips, J2-J4 jigs, the FIT1
-hand-fit shell) are kept in `archive/`, which is not in git.
+Grips already printed for the A20 tub fit A24: those constants have not changed.
+
+Superseded parts (A16-A18 and A20-A23 tubs, A16 lids, 40 degree grips, J2-J4 and
+J6-J9 jigs, the FIT1 hand-fit shell) are kept in `archive/`, which is not in git.
 
 ## Two controllers, one build
 
@@ -126,7 +151,7 @@ pitch has no natural neutral and no detent to find.
 | Left stick X / Y | ADS1115 A0 / A1 | Second controller. Swap the channel numbers in the config if an axis drives the wrong control |
 | Right stick X / Y | ADS1115 A2 / A3 | Second controller |
 | ADS1115 SDA / SCL | 21 / 22 | Shares the bus with the OLED. Address 0x48, ADDR bridged to its own GND pad |
-| GY-521 SDA / SCL | 21 / 22 | Optional, second controller. Stacked under the ADS1115 on a 4-pin header, so it adds no wire to the MiniKit. Address 0x68 |
+| GY-521 SDA / SCL | 21 / 22 | Optional. Original tub: stacked under the ADS1115 on a 4-pin header, so it adds no wire to the MiniKit. Narrow tub: four wires of its own. Address 0x68 |
 | Controller battery | 32 | 1S LiPo through 100k/100k divider (optional). Always the ESP32 ADC: the divider puts it near 1.9 V, inside the linear window |
 | Switch A up / down | 26 / 13 | On-off-on switch, centre pin to GND |
 | Switch B up / down | 27 / 14 | On-off-on switch, centre pin to GND |

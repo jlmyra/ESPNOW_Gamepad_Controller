@@ -28,7 +28,7 @@ Replaces A16_grip_40deg_L/R.  The tub is unchanged: same tab, same screw.
 
 Usage:  python3 make_grip_g2.py <out_dir> [drop_deg]     (default: make_a16's DROP, 40)
   Original tub (A19), 30 deg, no skirt:  G2_FAIR_END=87 G2_FACE_DEPTH=none python3 make_grip_g2.py out 30
-  Narrow tub (A20), 30 deg:  G2_CONSTS=<a20 out>/consts_A20.json python3 make_grip_g2.py out 30
+  Narrow tub (A24), 30 deg:  G2_CONSTS=<a24 out>/consts_A24.json python3 make_grip_g2.py out 30
 """
 import json
 import math
@@ -48,7 +48,7 @@ if os.environ.get("G2_CONSTS"):                 # fast path for development
     TAB_W, TAB_H, TAB_L, FIT = _c["TAB_W"], _c["TAB_H"], _c["TAB_L"], _c["FIT"]
     SCREW_FROM_JOINT = _c["SCREW_FROM_JOINT"]
     GRIP_TILT, GRIP_REACH, DROP = _c["GRIP_TILT"], _c["GRIP_REACH"], _c["DROP"]
-    _TUB_OUT_X, _NO_SKIRT = _c.get("TUB_OUT_X"), _c.get("NO_SKIRT", False)   # written by make_a20.py
+    _TUB_OUT_X, _NO_SKIRT = _c.get("TUB_OUT_X"), _c.get("NO_SKIRT", False)   # written by narrow_tub/make_a24.py
 else:
     sys.argv = [sys.argv[0], OUT]
     os.environ["A6_NO_EXPORT"] = "1"

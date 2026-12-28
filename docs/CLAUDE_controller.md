@@ -40,34 +40,59 @@ ESPNOW_Gamepad_Controller/
 ├── cad/                            shared: make_grip_g2.py, make_pod7.py,
 │   │                               make_stand.py, make_mk_drill.py
 │   ├── original_tub/               make_a16.py (A19 tub, L2 lids), make_jig.py (J5)
-│   └── narrow_tub/                 make_a20.py (A20 tub, L3 lids), make_jig20.py (J6)
+│   └── narrow_tub/                 make_a24.py (A24 tub, shelf, L3 lids), make_jig24.py (J10)
 ├── docs/                           notes, wiring chart, diagrams/*.svg
 ├── geometry/                       original_tub/, narrow_tub/, trigger_pod/ — gitignored
 └── archive/                        superseded scripts and parts — gitignored
 ```
 
 **Two tubs, kept side by side (20 Dec 2026).** `cad/original_tub/` holds the
-wide A19 tub; `cad/narrow_tub/` holds the narrow A20 tub (110 shoulders / 127
-handle edge). `make_a20.py` started as a copy of `make_a16.py` and is now its
+wide A19 tub; `cad/narrow_tub/` holds the narrow A24 tub (110 shoulders / 127
+handle edge). `make_a24.py` descends from a copy of `make_a16.py` and is its
 own file - a change to one tub does not reach the other. Shared parts stay in
 `cad/`. Only the latest version of each part is kept; superseded scripts and
 geometry are in `archive/` (gitignored). `make_grip_g2.py` builds grips for
 either tub: with no `G2_CONSTS` it imports `original_tub/make_a16.py`; for the
-narrow tub point `G2_CONSTS` at the `consts_A20.json` that `make_a20.py` writes
+narrow tub point `G2_CONSTS` at the `consts_A24.json` that `make_a24.py` writes
 (it carries the tabs, roots, the tub's edge at the joint and no-skirt).
 
-**A20 layout, as approved.** GY-521 flat on the left-wing floor, turned 90
+**Narrow tub layout (A24).** GY-521 flat on the left-wing floor, turned 90
 degrees, header toward the stick (boards may need a corner filed where they meet
 the wall and corner post). ADS1115 on edge against the right wall: pads 1.5 mm
 off the wall at both holes and one behind the centre; M2x4 into the upper pad;
 the right corner lid post traps the lower end, its face relieved above the
 board's bottom 4.5 mm so it presses only round the hole (VDD end toward the
-handle - the resistor row runs to 1.6 mm from that end). Piezo port-down over a
-floor grille in the right wing, cradle 12.7 (12.9 printed 12.7 and was loose),
-+/- board on its pins. Lid screws: joint screws at (26.5, 53) and (113.5, 53)
-through the plate and a locally thinned (1.0) bezel tongue, corners at
-(12.2, 83) and (123.08, 82.73), centre (70, 84). Stick-dome rule: nothing above
-z 10.5 within 14 mm of a stick axis.
+handle - the resistor row runs to 1.6 mm from that end). Lid screws: joint
+screws at (26.5, 53) and (113.5, 53) through the plate and a locally thinned
+(1.0) bezel tongue, corners at (12.2, 83) and (123.08, 82.73), centre (70, 84).
+Stick-dome rule: nothing above z 10.5 within 14 mm of a stick axis.
+
+- **Breadboard shelf over the battery** (`A24_shelf`, underside z 12.7). One M2x6
+  at (48.8, 8.6) in front; two tongues through windows in the hook bar behind.
+  Slide 2 mm toward the left toggle to free it. Takes 20 mm wide perfboard, 8 x 6
+  holes, front edge under a lip, two screws through the back row 16.0 from the
+  front edge and 17.7 apart. **M2x4 only: the battery is under it.** Wires leave
+  between the hooks. About 1 mm between them and the back of the screen.
+- **Piezo** (12.4 dia x 7.0 high) drops in port-down over the floor grille in the
+  right wing; `A23_buzzer_clip`, a ring on one post at (112, 82.4), holds its rim.
+- **Hook bar and right joint post are braced for a reason:** see *Printed-part
+  lessons*. Wires on the right of that post go over its web, not along the floor.
+
+**How it got there (A20 to A24, 24-27 Dec 2026).** A20 hung the breadboard on the
+piezo's pins in the right wing; it worked loose and sat under the right stick's
+dome. A21 moved it to the shelf. A22 rebuilt the shelf's hooks, A23 replaced a
+piezo lip that could not be assembled, A24 braced the right joint post. A
+controller has been built with the revised parts (27 Dec 2026) and everything fitted.
+
+**Printed-part lessons, all learnt the hard way here:**
+- Two 1.6 x 2 mm legs in tension across the layers delaminate at first use. Make
+  hooks windows in a long bar that rises from the floor.
+- A free-standing 7 mm post 19 mm tall shears off the floor. Flare its foot and
+  web it to a wall. Print tubs with at least 4 walls.
+- A fixed lip opposite a post as tall as the part cannot be assembled. Check the
+  path a part takes going in, not only that it fits once there.
+- Check a layout against photos of a wired controller. The boards left room; the
+  wires did not.
 
 **Version the generator, not the generated.** Every printed part comes from a
 script in `cad/`: `make_a16.py` builds the tub, A16 grips, main plate and
@@ -81,7 +106,8 @@ output and are rebuilt by running the script.
 in `make_a16.py` feeds both the engraving in the tub floor and the tub's export
 name, so bumping that one constant is the whole job. Only the tub has moved
 since A16 — the plate, bezel and grips are unchanged and keep that name — so do
-not collapse it into a single family-wide constant. Note that the mark was a
+not collapse it into a single family-wide constant. In `make_a24.py` the lids,
+shelf and clip have their own (`LID_REV`, `SHELF_REV`, `CLIP_REV`). Note that the mark was a
 hardcoded string through A17 and A18, so tubs printed from those revisions are
 engraved `A16`.
 
@@ -125,7 +151,7 @@ them when pruning STLs, and do not expect to regenerate them.
 
 Firmware and hardware share one repository on purpose: the pin map in
 `Controller_Config.h` and the hole positions in the tub scripts
-(`cad/original_tub/make_a16.py`, `cad/narrow_tub/make_a20.py`) have to agree,
+(`cad/original_tub/make_a16.py`, `cad/narrow_tub/make_a24.py`) have to agree,
 and splitting them is how they drift apart.
 
 **The car is a separate repository, `RC_Car_Brushless_Motor`, and its live
@@ -216,6 +242,7 @@ boards, ADS1115 converter, optionally a GY-521 (MPU-6050), Adafruit bq25185
   header; #4, the first narrow A20 controller (built 21 Dec 2026 on a re-used
   MiniKit), has one flat on the left-wing floor, turned 90 degrees, wired with
   four wires to the bus, its orientation set once in Diagnostics > Tilt sensor.
+- **The revised narrow tub** (shelf and piezo clip) was first built on 27 Dec 2026.
 - Without a GY-521, tilt never engages and the Tilt sensor page says
   "no GY-521 fitted".
 
@@ -494,14 +521,15 @@ Background and wiring: `docs/tilt-steering.md`, `docs/diagrams/gy521-stack.svg`.
 | `Controller_Config.h` | Authoritative pin map and both constant sets (`ESP_*`, `ADS_*`) |
 | `Controller_Bench/` | Divider calibration (`vslope`/`voff`). Its stick calibration writes `cal`, so it is valid only for the first controller; most of the rest is now in the firmware's Diagnostics menu |
 | `docs/tilt-steering.md` | Tilt steering in depth (was `Controller_Tilt/README.md`), with `docs/diagrams/gy521-stack.svg` |
-| `cad/narrow_tub/make_a20.py` | The narrow A20 tub and its L3 main plate and screen bezel; writes `consts_A20.json` for the grips. `make_jig20.py` beside it builds the J6 assembly platform |
+| `cad/narrow_tub/make_a24.py` | The narrow A24 tub, its breadboard shelf, piezo clip, L3 main plate and screen bezel; writes `consts_A24.json` for the grips. Also two glue-on repair parts for older prints: `A24_post_repair`, `A22_hook_repair` |
+| `cad/narrow_tub/make_jig24.py` | J10 assembly platform, cut from the A24 tub. Uses the real shelf and piezo clip |
 | `cad/make_mk_drill.py` | MK1: drill template for the two antenna-end holes on a MiniKit that has none. Registers on the USB end; holes 35.4 from it, 25.1 apart |
 | `cad/original_tub/make_a16.py` | The tub, A16 grips, main plate and screen bezel. Holds the constants every other script reads, and `TUB_REV` for the tub's engraving and export name |
 | `cad/make_grip_g2.py` | G2 grips: filled tab notch, underside fairing onto the tub floor, root matched to the tub edge. Imports `make_a16.py` |
 | `cad/original_tub/make_jig.py` | Assembly platform (currently J5): the tub without walls, boards on locating pins. Generated from `make_a16.py`'s own constants, so every seat matches the tub by construction — tub pads and pedestals propagate automatically |
 | `cad/make_pod7.py` | Trigger pod, now TPOD15: connector pocket for a 3-pin 1.25 mm pair (switch grounds shared in the pod), enlarged keepers with 0.2 mm side clearance; wire clips and channels removed (TPOD12-13) |
 | `cad/make_stand.py` | ST1 table stand for four controllers |
-| `docs/wiring-chart.md` | Wire-by-wire chart, MiniKit landings and cut list, with `docs/diagrams/*.svg` |
+| `docs/wiring-chart.md` | Wire-by-wire chart, MiniKit landings and cut list, with `docs/diagrams/*.svg`. **Its narrow-tub section and picture still show A20**, with the breadboard on the piezo; pins are unchanged |
 | `docs/wiring-chart.html` | The same chart as the rendered page — the reliable view if the SVGs look unstyled |
 | `docs/state-of-play.md` | Where the build had got to |
 | [README.md](README.md) | Hardware setup and usage guide |
