@@ -1,6 +1,6 @@
 # Controller wiring chart
 
-ESP32 MiniKit gamepad for the RC cars. One firmware runs on every controller. The original wide tub (A19) and the narrow tub (A20) share the wiring; where they differ is marked, and *Narrow tub* below lists the differences.
+ESP32 MiniKit gamepad for the RC cars. One firmware runs on every controller. The original wide tub (A19) and the narrow tub (A24) share the wiring; where they differ is marked, and *Narrow tub* below lists the differences.
 
 ## Standing notes
 
@@ -84,7 +84,7 @@ Pin positions are redrawn from the MH-ET LIVE MiniKit pinout diagram you supplie
 
   - **Boards:** MiniKit, ADS1115 breakout (27.94 × 17.27 mm, two M2 holes 22.86 apart), 2.42" SSD1309 OLED, two Hall sticks on dbenoy breakouts, Adafruit bq25185 charger (#6092), optional GY-521.
   - **Switches:** two toggles, two D2F-01L index switches in the trigger pod, MENU and OK buttons with caps, SS12F15G5 slide switch.
-  - **Other:** 1S LiPo, piezo buzzer, two 100 kΩ resistors, one 0.1 µF capacitor, optional 100 Ω, a 10 × 4 hole perfboard strip, 30 AWG and 26 AWG wire.
+  - **Other:** 1S LiPo, piezo buzzer, two 100 kΩ resistors, one 0.1 µF capacitor, optional 100 Ω, a 10 × 4 hole perfboard strip (narrow tub: 8 × 6), 30 AWG and 26 AWG wire.
 
 ## Inside the controller — original tub (A19)
 
@@ -120,15 +120,19 @@ It costs nothing electrically because the only meaningful current in the build i
 
 **The two tight spots.** The battery bay wall ends at x 79.7 and the MiniKit starts at x 80, so there is no floor gap on its left side; those wires ride over the top of the bay wall, which stands 5 mm proud of the board. And above y 46 the shoulders pull the cavity in to x 25–115 while the MiniKit already reaches 112.1, making channel D a slot 2.9 mm wide. It is open upward so the bundle stacks rather than spreads; 30 AWG PTFE at about 0.7 mm outside diameter puts twelve wires at roughly 2.8 mm.
 
-## Narrow tub (A20): what changes
+## Narrow tub (A24): what changes
 
 ![narrow tub layout](diagrams/narrow-tub-layout.png)
 
-The wiring is the same — same pins, same devices — but three boards move, so the routing channels and the cut list above do not apply. Measure wires in the tub.
+The wiring is the same — same pins, same devices — but several boards sit elsewhere, so the routing channels above do not apply. It has its own cut list at the end.
 
-  - **Distribution strip:** rides on the piezo in the right wing instead of sitting in the left corner. The piezo lies port-down over the floor grille with the strip soldered to its ground pin.
-  - **ADS1115:** stands on edge against the right wall, parts facing in, header edge up, VDD end toward the handle. Three 1.5 mm pads; one M2×4 into the upper pad; the right corner lid post holds the lower end. Wire it and screw it in before the right stick board goes down — the screwdriver comes in from the stick bay.
-  - **GY-521:** flat on two posts on the floor of the left wing, turned 90°, header toward the left stick; its four wires run to the strip and to GPIO 21/22. File its corners if they touch the wall or the corner post. After first power-up run Diagnostics → Tilt sensor → OK (rest flat, OK; tip right, OK) once.
+  - **Breadboard (the distribution strip):** on a removable shelf over the battery, left of the charger. 20 mm wide perfboard, 8 × 6 holes, about 23 mm long: three rows of 3.3 V toward the toggle, three of ground toward the sticks. Front edge under the shelf’s lip, two screws through the ends of the back row, opened to 2.2 mm. **M2×4 only: the battery is right underneath.** Its wires leave between the two hooks. To lift the shelf out, undo its one M2×6, slide it 2 mm toward the toggle, then lift.
+  - **Piezo:** drops in port-down over the floor grille in the right wing; the ring clip holds its rim with one M2×6, pins up through the opening.
+  - **ADS1115:** stands on edge against the right wall, parts facing in, header edge up, VDD end toward the handle. Three 1.5 mm pads; one M2×4 into the upper pad; the right corner lid post holds the lower end. Wire it and screw it in before the piezo and the right stick board go in — the screwdriver comes in from the stick bay.
+  - **GY-521:** flat on two posts on the floor of the left wing, turned 90°, header toward the left stick; its four wires run to the breadboard and to GPIO 21/22. File its corners if they touch the wall or the corner post. After first power-up run Diagnostics → Tilt sensor → OK (rest flat, OK; tip right, OK) once.
+  - **Grounds:** the screen and toggle A return to the breadboard, not the MiniKit, so each MiniKit GND pin has one job: divider (left row, antenna end), toggle B (left row, 4th from USB), power (right row, antenna end).
+  - **GPIO 21 and 22:** each take three wires: screen, ADS1115 and GY-521. Join the three to one short lead, sleeve it, and solder that to the pin.
+  - **Right joint post:** braced to the wall. Wires passing to its right go over the web, not along the floor.
   - **Lid:** two extra screws at the joint between the main plate and the screen bezel; nothing to wire.
 
 ## Build order
@@ -144,13 +148,13 @@ Each step puts in parts that would be unreachable, or would trap a wire, if left
       
     Two things silently throw the fit away. **"Erase All Flash Before Sketch Upload" must stay off** for the reflash. And both sketches must be built with the same board selection and **the same partition scheme**, or the NVS partition lands at a different offset and the stored keys are gone. Full procedure below.
 2.  **Back-wall parts first**  
-    Slide switch, both toggles and the piezo. They are the only parts you cannot reach once the charger and MiniKit are in. Push the slide switch through from outside and secure it with its nuts, seat the toggles, press the piezo into its cradle with the leads pointing back into the tub (narrow tub: the piezo goes on the floor with the strip instead, at step 4). While the switch is still loose, meter which outer lug the knob selects at OFF: that is the one that goes to ground.
+    Slide switch, both toggles and the piezo. They are the only parts you cannot reach once the charger and MiniKit are in. Push the slide switch through from outside and secure it with its nuts, seat the toggles, press the piezo into its cradle with the leads pointing back into the tub (narrow tub: the piezo drops in from above, under its ring clip, after the ADS1115 at step 10). While the switch is still loose, meter which outer lug the knob selects at OFF: that is the one that goes to ground.
 3.  **Pre-wire on the bench**  
     Solder the full cut length to every component before it goes in. The stick breakouts have 4 mm of clearance underneath once mounted — you will not be soldering JP1 in place.  
       
-    If you are binding wires into looms, **thread the sleeves on before the second end is soldered**: a 5 mm collar will not go onto a bundle that is captive at both ends. Short lengths of heat-shrink used *unshrunk* make good collars — 2 mm bore passes four 30 AWG wires, 1.5 mm a pair. Left unshrunk they still let a bundle flatten into a narrow channel, where a shrunk collar locks a round cross-section that will not. Thread on one or two more than you think you need. Do any actual shrinking on the assembly jig (J5, or J6 for the narrow tub), never in the tub: PLA softens around 60 °C and a heat gun runs far above that.
+    If you are binding wires into looms, **thread the sleeves on before the second end is soldered**: a 5 mm collar will not go onto a bundle that is captive at both ends. Short lengths of heat-shrink used *unshrunk* make good collars — 2 mm bore passes four 30 AWG wires, 1.5 mm a pair. Left unshrunk they still let a bundle flatten into a narrow channel, where a shrunk collar locks a round cross-section that will not. Thread on one or two more than you think you need. Do any actual shrinking on the assembly jig (J5, or J10 for the narrow tub), never in the tub: PLA softens around 60 °C and a heat gun runs far above that.
 4.  **Make up the strip**  
-    A 10 × 4 hole scrap of perfboard, about 25 × 10 mm, for the left wing (narrow tub: soldered onto the piezo's ground pin, which then lies port-down on the right-wing floor). One row for 3.3 V, another for ground. It sits flat in the corner with 19.6 mm of headroom, so stand-offs or a dab of VHB is enough. There is no right-hand strip since A16: the ADS1115 has that space, and the right-hand loads run back across to this one.  
+    A 10 × 4 hole scrap of perfboard, about 25 × 10 mm, for the left wing (narrow tub: 8 × 6 holes of 20 mm wide perfboard, on the shelf over the battery). One row for 3.3 V, another for ground. It sits flat in the corner with 19.6 mm of headroom, so stand-offs or a dab of VHB is enough. There is no right-hand strip since A16: the ADS1115 has that space, and the right-hand loads run back across to this one.  
       
     **Thread a bare solid wire down each row rather than bridging pad to pad.** 22 AWG tinned copper, through the holes, soldered along its length. This matters more than it sounds. On a bridged strip the mechanical joint and the electrical connection are two separate things: a wire can be soldered firmly into its own hole and still sit on an island, because what joins that pad to the rail is a different bead of solder that may not have flowed. It looks right, it holds a tug, and it conducts nothing. With a bus wire there is only one joint, so soldering the wire to it *is* connecting it — and the extra thermal mass makes landing 30 AWG easier, not harder.  
       
@@ -222,7 +226,7 @@ Expect a slope near 0.002: controller #1 measured `pack = 0.001985 × mV + 0.034
 
 ## Wire cut list — original tub (A19)
 
-Narrow tub: the strip and the ADS1115 sit elsewhere, so measure in the tub.
+Narrow tub: use its own list below.
 
 
 **Run** is the routed path from solder point to destination, including the climb onto the board. **Cut** adds slack for stripping, a service loop and dressing, rounded up to 5 mm. Both in millimetres; 40 wires, about 4.05 m in total. The six runs that cross to the right-hand side are the long ones; measure them in the tub before cutting rather than trusting the estimate. Use 30 AWG stranded throughout except the MiniKit power pair, which is 26 AWG.
@@ -276,3 +280,62 @@ Narrow tub: the strip and the ADS1115 sit elsewhere, so measure in the tub.
 | **Piezo** |  |  |  |  |  |
 | Piezo + | Piezo lead | L | GPIO 25 · left pin row | 92 | 120 |
 | Piezo − | Piezo lead | direct | Left strip | 13 | 40 |
+
+## Wire cut list — narrow tub (A24)
+
+44 wires, about 5.1 m in total, in millimetres. Used for controller #3 (27 Dec 2026), where these lengths were close enough throughout. Lengths include about 25 mm for stripping and dressing, and 30 to 40 mm more on every breadboard wire so the shelf can lift out. Use 30 AWG stranded except where marked. The battery plugs into the charger with its own lead.
+
+Lay each wire on the assembly platform (J10) before cutting. Fit the slide switch and toggle wires in the tub itself: the platform has no walls to hold those switches. Colours are a suggestion; label both ends of the four stick-axis wires, since left and right share colours.
+
+| Wire | From | To | Colour | Cut |
+| --- | --- | --- | --- | --- |
+| **Power, around the charger** |  |  |  |  |
+| MiniKit 3V3 | Charger 3V | MiniKit 3V3 | Red, 26 AWG | 85 |
+| MiniKit GND | Charger G | MiniKit GND, right row, antenna end | Black, 26 AWG | 85 |
+| Switch EN | Charger EN | Slide switch, centre lug | White | 85 |
+| Switch return | Slide switch, OFF lug | Charger G | Black | 85 |
+| Divider feed | Charger BAT | R1 on the divider | Orange | 55 |
+| Breadboard + | Charger 3V | Breadboard 3.3 V | Red | 70 |
+| Breadboard − | Charger G | Breadboard ground | Black | 70 |
+| **Left side to the breadboard** |  |  |  |  |
+| L stick VCC | Left stick JP1 | Breadboard 3.3 V | Red | 115 |
+| L stick GND | Left stick JP1 | Breadboard ground | Black | 115 |
+| GY VCC | GY-521 VCC | Breadboard 3.3 V | Red | 130 |
+| GY GND | GY-521 GND | Breadboard ground | Black | 130 |
+| Toggle A com | Toggle A centre lug | Breadboard ground | Black | 75 |
+| **Centre** |  |  |  |  |
+| Pod COM | Pod, both COM | Breadboard ground | Black | 135 |
+| Button GND | MENU, ground leg | Breadboard ground | Black | 140 |
+| Button link | MENU, ground leg | OK, ground leg | Black | 40 |
+| OLED VCC | Screen header | Breadboard 3.3 V | Red | 130 |
+| OLED GND | Screen header | Breadboard ground | Black | 130 |
+| OLED SDA | Screen header | GPIO 21 | Green | 130 |
+| OLED SCL | Screen header | GPIO 22 | Yellow | 130 |
+| **Right side to the breadboard** |  |  |  |  |
+| R stick VCC | Right stick JP1 | Breadboard 3.3 V | Red | 160 |
+| R stick GND | Right stick JP1 | Breadboard ground | Black | 160 |
+| ADS VDD | ADS1115 VDD | Breadboard 3.3 V | Red | 205 |
+| ADS GND | ADS1115 GND | Breadboard ground | Black | 205 |
+| Piezo − | Piezo pin | Breadboard ground | Black | 185 |
+| **Stick axes to the ADS1115** |  |  |  |  |
+| L stick HORZ | Left stick JP1 | ADS1115 A0 | Blue | 145 |
+| L stick VERT | Left stick JP1 | ADS1115 A1 | White | 145 |
+| R stick HORZ | Right stick JP1 | ADS1115 A2 | Blue | 75 |
+| R stick VERT | Right stick JP1 | ADS1115 A3 | White | 75 |
+| **Signals to the MiniKit** |  |  |  |  |
+| ADS SDA | ADS1115 SDA | GPIO 21 | Green | 125 |
+| ADS SCL | ADS1115 SCL | GPIO 22 | Yellow | 125 |
+| GY SDA | GY-521 SDA | GPIO 21 | Green | 130 |
+| GY SCL | GY-521 SCL | GPIO 22 | Yellow | 130 |
+| L stick SEL | Left stick JP1 | GPIO 4 | Violet | 130 |
+| R stick SEL | Right stick JP1 | GPIO 16 | Violet | 110 |
+| MENU | MENU, signal leg | GPIO 19 | White | 115 |
+| OK | OK, signal leg | GPIO 23 | Violet | 130 |
+| L index NO | Pod, front hole | GPIO 17 | White | 80 |
+| R index NO | Pod, rear hole | GPIO 18 | Violet | 130 |
+| Toggle A up | Toggle A up lug | GPIO 26 | White | 135 |
+| Toggle A down | Toggle A down lug | GPIO 13 | Violet | 135 |
+| Toggle B up | Toggle B up lug | GPIO 27 | White | 75 |
+| Toggle B down | Toggle B down lug | GPIO 14 | Violet | 70 |
+| Toggle B com | Toggle B centre lug | MiniKit GND, left row, 4th from USB | Black | 70 |
+| Piezo + | Piezo pin | GPIO 25 | Orange | 115 |

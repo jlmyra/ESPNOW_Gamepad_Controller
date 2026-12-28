@@ -242,7 +242,9 @@ boards, ADS1115 converter, optionally a GY-521 (MPU-6050), Adafruit bq25185
   header; #4, the first narrow A20 controller (built 21 Dec 2026 on a re-used
   MiniKit), has one flat on the left-wing floor, turned 90 degrees, wired with
   four wires to the bus, its orientation set once in Diagnostics > Tilt sensor.
-- **The revised narrow tub** (shelf and piezo clip) was first built on 27 Dec 2026.
+- **#3 was rebuilt on 27 Dec 2026** from the original tub into the revised narrow
+  one (breadboard shelf, piezo clip), and gained its GY-521 then. All but #1 now
+  have a tilt sensor.
 - Without a GY-521, tilt never engages and the Tilt sensor page says
   "no GY-521 fitted".
 
@@ -529,7 +531,7 @@ Background and wiring: `docs/tilt-steering.md`, `docs/diagrams/gy521-stack.svg`.
 | `cad/original_tub/make_jig.py` | Assembly platform (currently J5): the tub without walls, boards on locating pins. Generated from `make_a16.py`'s own constants, so every seat matches the tub by construction — tub pads and pedestals propagate automatically |
 | `cad/make_pod7.py` | Trigger pod, now TPOD15: connector pocket for a 3-pin 1.25 mm pair (switch grounds shared in the pod), enlarged keepers with 0.2 mm side clearance; wire clips and channels removed (TPOD12-13) |
 | `cad/make_stand.py` | ST1 table stand for four controllers |
-| `docs/wiring-chart.md` | Wire-by-wire chart, MiniKit landings and cut list, with `docs/diagrams/*.svg`. **Its narrow-tub section and picture still show A20**, with the breadboard on the piezo; pins are unchanged |
+| `docs/wiring-chart.md` | Wire-by-wire chart, MiniKit landings and cut list, with `docs/diagrams/*.svg`. Each tub has its own cut list; the narrow one is as built on #3 |
 | `docs/wiring-chart.html` | The same chart as the rendered page — the reliable view if the SVGs look unstyled |
 | `docs/state-of-play.md` | Where the build had got to |
 | [README.md](README.md) | Hardware setup and usage guide |
