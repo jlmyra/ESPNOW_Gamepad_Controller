@@ -8,7 +8,8 @@ parts, but may ignore the settings.
 
 | File | Contents |
 |---|---|
-| `narrow_tub/A24_tub.3mf` | Tub. **Set Perimeters to 4 or more before slicing;** the file was saved with 2, and the screw posts need to be solid |
+| `narrow_tub/A24_tub.3mf` | Tub. Saved with 4 perimeters so the screw posts are solid; keep at least 4 |
+| `narrow_tub/J10_assembly_platform.3mf` | Jig for pre-assembly |
 | `narrow_tub/A24_shelf_and_A23_buzzer_clip.3mf` | Breadboard shelf and buzzer clip |
 | `narrow_tub/L3_main_plate_and_screen_bezel_2-color.3mf` | Main plate and screen bezel, one filament change |
 | `narrow_tub/L3_main_plate_and_screen_bezel_3-color.3mf` | The same parts, two filament changes |
@@ -20,7 +21,7 @@ parts, but may ignore the settings.
 
 - Print one plate file **or** the other, not both. The printer pauses at each
   filament change (M600). For a single color, delete the changes in the slicer.
-- The assembly jig, `J10_assembly_platform`, has no project file yet. Build it with
-  `cad/narrow_tub/make_jig24.py`.
 - Sliced `.bgcode` files are not kept in git. They only suit the printer, nozzle
-  and filament they were sliced for.
+  and filament they were sliced for. Some are on the
+  [narrow-A24 release](https://github.com/jlmyra/ESPNOW_Gamepad_Controller/releases/tag/narrow-A24),
+  with a zip of all the STL files.

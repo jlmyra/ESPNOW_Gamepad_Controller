@@ -150,8 +150,8 @@ One — none of which exists in a CadQuery script. Since 28 Dec 2026 the narrow
 controller's are in git, in `print/` (see its README). After changing a part, save
 its project there again. The original tub's `.3mf` files are still only in the
 gitignored `geometry/`: do not delete them when pruning STLs. `.bgcode` stays out
-of git and goes on a GitHub release. The saved A24 tub project has 2 perimeters;
-the tub needs 4 or more.
+of git and goes on a GitHub release (tag `narrow-A24`, which also has the STLs).
+Keep the A24 tub at 4 perimeters or more.
 
 Firmware and hardware share one repository on purpose: the pin map in
 `Controller_Config.h` and the hole positions in the tub scripts
